@@ -1,6 +1,6 @@
 package core;
 
-enum PieceType {
+enum PieceTypePromotion {
     NONE,
     KNIGHT,
     BISHOP,
@@ -18,4 +18,4 @@ enum MoveType {
     PROMOTION
 }
 
-public record Move(int from, int to, PieceType piecePromotion, MoveType moveType) {}
+public record Move(int from, int to, PieceTypePromotion piecePromotion, MoveType moveType) {}

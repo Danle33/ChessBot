@@ -1,5 +1,7 @@
 package swingGUI;
 
+import core.PieceType;
+
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -8,11 +10,6 @@ import java.util.EnumMap;
 import java.util.Map;
 
 public class AssetStore {
-
-    public enum PieceType {
-        WHITE_PAWN, WHITE_ROOK, WHITE_KNIGHT, WHITE_BISHOP, WHITE_QUEEN, WHITE_KING,
-        BLACK_PAWN, BLACK_ROOK, BLACK_KNIGHT, BLACK_BISHOP, BLACK_QUEEN, BLACK_KING
-    }
 
     private static final String BOARD_IMAGE_PATH = "Assets/boards/board background.png";
 

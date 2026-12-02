@@ -1,21 +1,28 @@
 package swingGUI;
 
-import swingGUI.AssetStore.PieceType;
+import Driver.Controller;
+import core.BoardState;
+import core.Move;
+import core.MoveType;
+import core.PieceType;
+import core.Utils;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Arrays;
+
+import static core.Utils.*;
 
 public class BoardPanel extends JPanel {
 
-    private static final int BOARD_SIZE = 8;
-    private static final int TILE_COUNT = 64;
+    private Controller controller;
 
     private final AssetStore assets;
-    private final PieceType[] board = new PieceType[TILE_COUNT];
+    private PieceType[] board = null; // local UI board, gets swapped with the boardState official one after every move
 
     private boolean flipped = false; // false = white down, true = black down
 
@@ -30,7 +37,11 @@ public class BoardPanel extends JPanel {
     private int boardPixelSize = 0;
     private int tileSize = 0;
 
-    public BoardPanel(AssetStore assets) {
+    public BoardPanel(AssetStore assets, Controller controller) {
+
+        this.controller = controller;
+        this.board = controller.getBoardState().getBoard();
+
         this.assets = assets;
         setOpaque(false);
         resetBoard();
@@ -63,9 +74,20 @@ public class BoardPanel extends JPanel {
                 if (draggedPiece == null) return;
 
                 int targetIdx = screenToBoardIndex(e.getX(), e.getY());
-                if (targetIdx != -1) {
-                    board[targetIdx] = draggedPiece;
+                if (targetIdx != -1 && targetIdx != draggedIndex) {
+                    BoardState boardState = controller.getBoardState();
+
+                    Move move = new Move(draggedIndex, targetIdx, null, MoveType.CLASSIC);
+
+                    if (boardState.checkMove(move)) {
+                        board[targetIdx] = draggedPiece;
+                        boardState.setBoard(board);
+                    }
+                    else {
+                        board = boardState.getBoard();
+                    }
                 } else if (draggedIndex != -1) {
+                    // Pusteno van table ili vraceno na isto polje: nije odigran novi potez
                     board[draggedIndex] = draggedPiece;
                 }
 
@@ -79,39 +101,19 @@ public class BoardPanel extends JPanel {
         addMouseMotionListener(mouseHandler);
     }
 
+    private void fetchBoard(){
+        board = controller.getBoardState().getBoard();
+    }
+
     public void resetBoard() {
-        Arrays.fill(board, null);
 
-        board[idx(0, 0)] = PieceType.BLACK_ROOK;
-        board[idx(0, 1)] = PieceType.BLACK_KNIGHT;
-        board[idx(0, 2)] = PieceType.BLACK_BISHOP;
-        board[idx(0, 3)] = PieceType.BLACK_QUEEN;
-        board[idx(0, 4)] = PieceType.BLACK_KING;
-        board[idx(0, 5)] = PieceType.BLACK_BISHOP;
-        board[idx(0, 6)] = PieceType.BLACK_KNIGHT;
-        board[idx(0, 7)] = PieceType.BLACK_ROOK;
-        for (int col = 0; col < BOARD_SIZE; col++) {
-            board[idx(1, col)] = PieceType.BLACK_PAWN;
-        }
-
-        for (int col = 0; col < BOARD_SIZE; col++) {
-            board[idx(6, col)] = PieceType.WHITE_PAWN;
-        }
-        board[idx(7, 0)] = PieceType.WHITE_ROOK;
-        board[idx(7, 1)] = PieceType.WHITE_KNIGHT;
-        board[idx(7, 2)] = PieceType.WHITE_BISHOP;
-        board[idx(7, 3)] = PieceType.WHITE_QUEEN;
-        board[idx(7, 4)] = PieceType.WHITE_KING;
-        board[idx(7, 5)] = PieceType.WHITE_BISHOP;
-        board[idx(7, 6)] = PieceType.WHITE_KNIGHT;
-        board[idx(7, 7)] = PieceType.WHITE_ROOK;
-
+        fetchBoard();
         draggedIndex = -1;
         draggedPiece = null;
         repaint();
     }
 
-    public void switchSides() {
+    public void flip() {
         flipped = !flipped;
         draggedIndex = -1;
         draggedPiece = null;
@@ -122,8 +124,8 @@ public class BoardPanel extends JPanel {
         int w = getWidth();
         int h = getHeight();
         int side = (int) (Math.min(w, h) * 0.85);
-        tileSize = side / BOARD_SIZE;
-        boardPixelSize = tileSize * BOARD_SIZE;
+        tileSize = side / BOARD_WIDTH;
+        boardPixelSize = tileSize * BOARD_WIDTH;
         boardX = (w - boardPixelSize) / 2;
         boardY = (h - boardPixelSize) / 2;
     }
@@ -138,18 +140,18 @@ public class BoardPanel extends JPanel {
         int visualCol = (x - boardX) / tileSize;
         int visualRow = (y - boardY) / tileSize;
 
-        int logicalRow = flipped ? (BOARD_SIZE - 1 - visualRow) : visualRow;
-        int logicalCol = flipped ? (BOARD_SIZE - 1 - visualCol) : visualCol;
+        int logicalRow = flipped ? (BOARD_WIDTH - 1 - visualRow) : visualRow;
+        int logicalCol = flipped ? (BOARD_WIDTH - 1 - visualCol) : visualCol;
 
         return idx(logicalRow, logicalCol);
     }
 
     private Point boardIndexToScreenTopLeft(int index) {
-        int logicalRow = index / BOARD_SIZE;
-        int logicalCol = index % BOARD_SIZE;
+        int logicalRow = index / BOARD_WIDTH;
+        int logicalCol = index % BOARD_WIDTH;
 
-        int visualRow = flipped ? (BOARD_SIZE - 1 - logicalRow) : logicalRow;
-        int visualCol = flipped ? (BOARD_SIZE - 1 - logicalCol) : logicalCol;
+        int visualRow = flipped ? (BOARD_WIDTH - 1 - logicalRow) : logicalRow;
+        int visualCol = flipped ? (BOARD_WIDTH - 1 - logicalCol) : logicalCol;
 
         int x = boardX + visualCol * tileSize;
         int y = boardY + visualRow * tileSize;
@@ -170,8 +172,8 @@ public class BoardPanel extends JPanel {
         if (boardImg != null) {
             g2.drawImage(boardImg, boardX, boardY, boardPixelSize, boardPixelSize, this);
         } else {
-            for (int r = 0; r < BOARD_SIZE; r++) {
-                for (int c = 0; c < BOARD_SIZE; c++) {
+            for (int r = 0; r < BOARD_WIDTH; r++) {
+                for (int c = 0; c < BOARD_WIDTH; c++) {
                     boolean light = (r + c) % 2 == 0;
                     g2.setColor(light ? new Color(238, 238, 210) : new Color(118, 150, 86));
                     g2.fillRect(boardX + c * tileSize, boardY + r * tileSize, tileSize, tileSize);
@@ -180,7 +182,7 @@ public class BoardPanel extends JPanel {
         }
 
         int pad = Math.max(2, tileSize / 12);
-        int drawSize = tileSize - 2 * pad;
+        int drawSize = tileSize - 3 * pad;
 
         for (int i = 0; i < TILE_COUNT; i++) {
             PieceType piece = board[i];
@@ -212,9 +214,5 @@ public class BoardPanel extends JPanel {
             g2.setColor(Color.WHITE);
             g2.drawString(type.name().substring(0, 2), x + size / 4, y + size / 2);
         }
-    }
-
-    private static int idx(int row, int col) {
-        return row * BOARD_SIZE + col;
     }
 }

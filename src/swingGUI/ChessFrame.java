@@ -1,11 +1,17 @@
 package swingGUI;
 
+import Driver.Controller;
+
 import javax.swing.*;
 import java.awt.*;
 
 public class ChessFrame extends JFrame {
 
-    public ChessFrame(AssetStore assets) {
+    private Controller controller;
+
+    public ChessFrame(AssetStore assets, Controller controller) {
+        this.controller = controller;
+
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
         Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
@@ -21,16 +27,16 @@ public class ChessFrame extends JFrame {
         root.setOpaque(true);
         root.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
 
-        BoardPanel boardPanel = new BoardPanel(assets);
+        BoardPanel boardPanel = new BoardPanel(assets, controller);
         root.add(boardPanel, BorderLayout.CENTER);
 
         JButton switchSidesBtn = new JButton("Flip");
         switchSidesBtn.setFont(switchSidesBtn.getFont().deriveFont(Font.BOLD, 18f));
-        JButton restartBtn = new JButton("Restart");
+        JButton restartBtn = new JButton("Reset");
         restartBtn.setFont(restartBtn.getFont().deriveFont(Font.BOLD, 18f));
 
-        switchSidesBtn.addActionListener(e -> boardPanel.switchSides());
-        restartBtn.addActionListener(e -> boardPanel.resetBoard());
+        switchSidesBtn.addActionListener(e -> controller.flip());
+        restartBtn.addActionListener(e -> controller.reset());
 
         JPanel controlsPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 16, 6));
         controlsPanel.setBackground(Color.DARK_GRAY);
@@ -41,5 +47,11 @@ public class ChessFrame extends JFrame {
         root.add(controlsPanel, BorderLayout.SOUTH);
         getContentPane().setBackground(Color.DARK_GRAY);
         setContentPane(root);
+
+        controller.setBoardPanel(boardPanel);
+    }
+
+    public Controller getController() {
+        return controller;
     }
 }

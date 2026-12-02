@@ -1,6 +1,8 @@
 package core;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import static core.Utils.BOARD_WIDTH;
 import static core.Utils.idx;
@@ -8,9 +10,15 @@ import static core.Utils.idx;
 public class BoardState {
 
     private PieceType[] board = new PieceType[64];
+    private List<Move> legalMoves = new ArrayList<>();
 
     public BoardState(){
         reset();
+        computeLegalMoves();
+    }
+
+    public void computeLegalMoves(){
+
     }
 
     public void reset(){
@@ -60,111 +68,62 @@ public class BoardState {
         if (pieceTo != null && (pieceFrom.getColor() == pieceTo.getColor()))
             return false;
 
-        // assuming white is always down
-        if (pieceFrom.isWhite()){
-            if (pieceFrom == PieceType.WHITE_PAWN){
-
-                // starting square, from-index is 7th row
-                if (fromIdx > 6 * 8 - 1){
-
-                    // two squares
-                    if (fromIdx - toIdx == 2 * 8){
-
-                        // check blocked
-                        if (board[fromIdx - 8] != null || board[fromIdx - 16] != null)
-                            return false;
-                        return true;
-                    }
-
-                    // one square forward
-                    else if (fromIdx - toIdx == 1 * 8){
-
-                        // check blocked
-                        if (board[fromIdx - 8] != null)
-                            return false;
-                        return true;
-                    }
-
-                    // diagonal one square capture
-                    else if (pieceTo != null && (fromIdx - toIdx == 7 || fromIdx - toIdx == 9)) {
-                        return true;
-                    }
-                    else return false;
-                }
-
-                // non-starting square
-                else {
-
-                    // one square forward
-                    if (fromIdx - toIdx == 1 * 8){
-
-                        // check blocked
-                        if (board[fromIdx - 8] != null)
-                            return false;
-                        return true;
-                    }
-
-                    // diagonal one square capture
-                    else if (pieceTo != null && (fromIdx - toIdx == 7 || fromIdx - toIdx == 9)){
-                        return true;
-                    }
-                    else return false;
-                }
-            }
-        }
-
-        // piece from is black
-        else {
-            if (pieceFrom == PieceType.BLACK_PAWN){
-
-                // starting square, from-index is 2nd row
-                if (fromIdx < 2 * 8){
-
-                    // two squares
-                    if (fromIdx - toIdx == -2 * 8){
-
-                        // check blocked
-                        if (board[fromIdx + 8] != null || board[fromIdx + 16] != null)
-                            return false;
-                        return true;
-                    }
-
-                    // one square forward
-                    else if (fromIdx - toIdx == -1 * 8){
-
-                        // check blocked
-                        if (board[fromIdx + 8] != null)
-                            return false;
-                        return true;
-                    }
-
-                    // diagonal one square capture
-                    else if (pieceTo != null && (fromIdx - toIdx == -7 || fromIdx - toIdx == -9)) {
-                        return true;
-                    }
-                    else return false;
-                }
-
-                // non-starting square
-                else {
-
-                    // one square forward
-                    if (fromIdx - toIdx == -1 * 8){
-
-                        // check blocked
-                        if (board[fromIdx + 8] != null)
-                            return false;
-                        return true;
-                    }
-
-                    // diagonal one square capture
-                    else if (pieceTo != null && (fromIdx - toIdx == -7 || fromIdx - toIdx == -9)){
-                        return true;
-                    }
-                    else return false;
-                }
-            }
-        }
+        if (pieceFrom == PieceType.WHITE_PAWN || pieceFrom == PieceType.BLACK_PAWN)
+            return checkMovePawn(fromIdx, toIdx, pieceFrom, pieceTo);
         return true;
+    }
+
+    private boolean checkMovePawn(int fromIdx, int toIdx, PieceType pieceFrom, PieceType pieceTo){
+
+        int jumpDiff = Math.abs(fromIdx - toIdx);
+
+        // starting square, from-index is 7th row
+        int startingRowBound1 = pieceFrom.isWhite() ? 48 : 8;
+        int startingRowBound2 = pieceFrom.isWhite() ? 56 : 16;
+        if (startingRowBound1 <= fromIdx && fromIdx <= startingRowBound2){
+
+            // two squares
+            if (jumpDiff == 2 * 8){
+
+                // check blocked
+                if (board[fromIdx + (pieceFrom.isWhite() ? -8 : 8)] != null || board[fromIdx + (pieceFrom.isWhite() ? -16 : 16)] != null)
+                    return false;
+                return true;
+            }
+
+            // one square forward
+            else if (jumpDiff == 1 * 8){
+
+                // check blocked
+                if (board[fromIdx + (pieceFrom.isWhite() ? -8 : 8)] != null)
+                    return false;
+                return true;
+            }
+
+            // diagonal one square capture
+            else if (pieceTo != null && (jumpDiff == 7 || jumpDiff == 9)) {
+                return true;
+            }
+            else return false;
+        }
+
+        // non-starting square
+        else {
+
+            // one square forward
+            if (jumpDiff == 1 * 8){
+
+                // check blocked
+                if (board[fromIdx + (pieceFrom.isWhite() ? -8 : 8)] != null)
+                    return false;
+                return true;
+            }
+
+            // diagonal one square capture
+            else if (pieceTo != null && (jumpDiff == 7 || jumpDiff == 9)){
+                return true;
+            }
+            else return false;
+        }
     }
 }

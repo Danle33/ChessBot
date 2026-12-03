@@ -77,14 +77,14 @@ public class BoardPanel extends JPanel {
                 if (targetIdx != -1 && targetIdx != draggedIndex) {
                     BoardState boardState = controller.getBoardState();
 
-                    Move move = new Move(draggedIndex, targetIdx, null, MoveType.CLASSIC);
+                    Move move = new Move(draggedIndex, targetIdx);
 
                     if (boardState.checkMove(move)) {
-                        board[targetIdx] = draggedPiece;
-                        boardState.setBoard(board);
+                        boardState.playMove(move);
+                        board = boardState.getBoard();
                     }
                     else {
-                        board = boardState.getBoard();
+                        board = boardState.getBoard(); // retrieve an official board state
                     }
                 } else if (draggedIndex != -1) {
                     // Pusteno van table ili vraceno na isto polje: nije odigran novi potez
@@ -124,8 +124,8 @@ public class BoardPanel extends JPanel {
         int w = getWidth();
         int h = getHeight();
         int side = (int) (Math.min(w, h) * 0.85);
-        tileSize = side / BOARD_WIDTH;
-        boardPixelSize = tileSize * BOARD_WIDTH;
+        tileSize = side / 8;
+        boardPixelSize = tileSize * 8;
         boardX = (w - boardPixelSize) / 2;
         boardY = (h - boardPixelSize) / 2;
     }
@@ -140,18 +140,18 @@ public class BoardPanel extends JPanel {
         int visualCol = (x - boardX) / tileSize;
         int visualRow = (y - boardY) / tileSize;
 
-        int logicalRow = flipped ? (BOARD_WIDTH - 1 - visualRow) : visualRow;
-        int logicalCol = flipped ? (BOARD_WIDTH - 1 - visualCol) : visualCol;
+        int logicalRow = flipped ? (8 - 1 - visualRow) : visualRow;
+        int logicalCol = flipped ? (8 - 1 - visualCol) : visualCol;
 
         return idx(logicalRow, logicalCol);
     }
 
     private Point boardIndexToScreenTopLeft(int index) {
-        int logicalRow = index / BOARD_WIDTH;
-        int logicalCol = index % BOARD_WIDTH;
+        int logicalRow = index / 8;
+        int logicalCol = index % 8;
 
-        int visualRow = flipped ? (BOARD_WIDTH - 1 - logicalRow) : logicalRow;
-        int visualCol = flipped ? (BOARD_WIDTH - 1 - logicalCol) : logicalCol;
+        int visualRow = flipped ? (8 - 1 - logicalRow) : logicalRow;
+        int visualCol = flipped ? (8 - 1 - logicalCol) : logicalCol;
 
         int x = boardX + visualCol * tileSize;
         int y = boardY + visualRow * tileSize;
@@ -172,8 +172,8 @@ public class BoardPanel extends JPanel {
         if (boardImg != null) {
             g2.drawImage(boardImg, boardX, boardY, boardPixelSize, boardPixelSize, this);
         } else {
-            for (int r = 0; r < BOARD_WIDTH; r++) {
-                for (int c = 0; c < BOARD_WIDTH; c++) {
+            for (int r = 0; r < 8; r++) {
+                for (int c = 0; c < 8; c++) {
                     boolean light = (r + c) % 2 == 0;
                     g2.setColor(light ? new Color(238, 238, 210) : new Color(118, 150, 86));
                     g2.fillRect(boardX + c * tileSize, boardY + r * tileSize, tileSize, tileSize);
@@ -184,7 +184,7 @@ public class BoardPanel extends JPanel {
         int pad = Math.max(2, tileSize / 12);
         int drawSize = tileSize - 3 * pad;
 
-        for (int i = 0; i < TILE_COUNT; i++) {
+        for (int i = 0; i < 64; i++) {
             PieceType piece = board[i];
             if (piece == null) continue;
 

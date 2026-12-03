@@ -34,6 +34,9 @@ public enum PieceType {
     public boolean isWhite() {
         return white;
     }
+    public boolean isBlack() {
+        return !white;
+    }
 
     public Color getColor() {
         return color;

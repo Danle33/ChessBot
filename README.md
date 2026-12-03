@@ -1,1 +1,1 @@
-Stockfish na aparateema
+Stockfish na aparaty

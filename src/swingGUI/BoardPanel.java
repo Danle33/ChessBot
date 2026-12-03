@@ -101,7 +101,7 @@ public class BoardPanel extends JPanel {
         addMouseMotionListener(mouseHandler);
     }
 
-    private void fetchBoard(){
+    public void fetchBoard(){
         board = controller.getBoardState().getBoard();
     }
 

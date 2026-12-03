@@ -28,6 +28,8 @@ public class Main {
             frame.setVisible(true);
 
             controller.setChessFrame(frame);
+
+            controller.reset();
         });
 
     }

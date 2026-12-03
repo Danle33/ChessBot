@@ -15,12 +15,17 @@ public class BotEngine {
     }
 
     public void reset(){
-
+        if (white) {
+            BoardState boardState = controller.getBoardState();
+            boardState.playMove(fetchMove());
+        }
     }
 
-    public Move playMove() {
+    public Move fetchMove() {
         BoardState boardState = controller.getBoardState();
         List<Move> legalMoves = boardState.getLegalMoves();
+
+        System.out.println(legalMoves.size());
 
         Random rand = new Random();
         return legalMoves.get(rand.nextInt(legalMoves.size()));

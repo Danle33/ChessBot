@@ -37,6 +37,10 @@ public class Controller {
         this.boardState = boardState;
     }
 
+    public BoardPanel getBoardPanel() {
+        return boardPanel;
+    }
+
     public void reset(){
         boardState.reset();
         boardPanel.resetBoard();

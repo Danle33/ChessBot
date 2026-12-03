@@ -73,7 +73,6 @@ public class MoveGenerator {
 
         for (Integer to : tos){
             if (Utils.inBoardBounds(to)) {
-
                 if (board[to] == null || (board[to] != null && piece.getColor() != board[to].getColor())){
                     legalMoves.add(new Move(from, to));
                 }

@@ -48,9 +48,10 @@ public class BoardState {
         isWhiteTurn = !isWhiteTurn;
         generateLegalMoves();
 
+        controller.getBoardPanel().fetchBoard();
+
         if (isBotTurn()){
-            Move move = botEngine.playMove();
-            playMove(move);
+            playMove(botEngine.fetchMove());
         }
     }
 

@@ -24,6 +24,8 @@ public class BoardPanel extends JPanel {
     private final AssetStore assets;
     private PieceType[] board = null; // local UI board, gets swapped with the boardState official one after every move
 
+    private java.util.List<Integer> availableMoves = null;
+
     private boolean flipped = false; // false = white down, true = black down
 
     // Drag state
@@ -57,6 +59,9 @@ public class BoardPanel extends JPanel {
                     board[idx] = null;
                     dragX = e.getX();
                     dragY = e.getY();
+
+                    fetchAvailableMoves();
+
                     repaint();
                 }
             }
@@ -81,6 +86,7 @@ public class BoardPanel extends JPanel {
 
                     if (boardState.checkMove(move)) {
                         boardState.playMove(move);
+                        availableMoves = null;
                         board = boardState.getBoard();
                     }
                     else {
@@ -105,11 +111,15 @@ public class BoardPanel extends JPanel {
         board = controller.getBoardState().getBoard();
     }
 
-    public void resetBoard() {
+    private void fetchAvailableMoves() {
+        availableMoves = controller.getBoardState().getAvailableMoves(draggedIndex);
+    }
 
+    public void resetBoard() {
         fetchBoard();
         draggedIndex = -1;
         draggedPiece = null;
+        availableMoves = null;
         repaint();
     }
 
@@ -184,6 +194,9 @@ public class BoardPanel extends JPanel {
         int pad = Math.max(2, tileSize / 12);
         int drawSize = tileSize - 3 * pad;
 
+        if (availableMoves != null && !availableMoves.isEmpty())
+            drawAvailableMoves(g2, drawSize / 3);
+
         for (int i = 0; i < 64; i++) {
             PieceType piece = board[i];
             if (piece == null) continue;
@@ -202,6 +215,23 @@ public class BoardPanel extends JPanel {
         }
 
         g2.dispose();
+    }
+
+    private void drawAvailableMoves(Graphics2D g2, int drawSize) {
+
+        for (Integer to : availableMoves){
+            Point topLeft = boardIndexToScreenTopLeft(to);
+            int centeredX = topLeft.x + (tileSize - drawSize) / 2;
+            int centeredY = topLeft.y + (tileSize - drawSize) / 2;
+            if (board[to] != null) {
+                g2.setColor(new Color(255, 255, 0, 16));
+                g2.fillRect(topLeft.x, topLeft.y, tileSize, tileSize);
+            }
+            else {
+                g2.setColor(Color.BLACK);
+                g2.fillOval(centeredX, centeredY, drawSize, drawSize);
+            }
+        }
     }
 
     private void drawPiece(Graphics2D g2, PieceType type, int x, int y, int size) {

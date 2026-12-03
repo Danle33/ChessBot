@@ -8,7 +8,7 @@ import java.util.Random;
 public class BotEngine {
     private Controller controller;
 
-    private boolean white = false;
+    private final boolean white = false;
 
     public BotEngine(Controller controller){
         this.controller = controller;
@@ -24,8 +24,6 @@ public class BotEngine {
     public Move fetchMove() {
         BoardState boardState = controller.getBoardState();
         List<Move> legalMoves = boardState.getLegalMoves();
-
-        System.out.println(legalMoves.size());
 
         Random rand = new Random();
         return legalMoves.get(rand.nextInt(legalMoves.size()));

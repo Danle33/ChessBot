@@ -96,6 +96,18 @@ public class BoardState {
 
     public List<Move> getLegalMoves() { return new ArrayList<>(legalMoves); }
 
+    public List<Integer> getAvailableMoves(int from) {
+        List<Integer> availableMoves = new ArrayList<>();
+
+        for (Move legalMove : legalMoves) {
+            if (legalMove.from() == from){
+                availableMoves.add(legalMove.to());
+            }
+        }
+
+        return availableMoves;
+    }
+
     public void setBoard(PieceType[] board) {
         this.board = board.clone();
     }

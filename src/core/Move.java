@@ -20,4 +20,9 @@ public class Move {
 
         return from == other.from && to == other.to;
     }
+
+    @Override
+    public String toString() {
+        return "(" + Integer.toString(from) + ", " + Integer.toString(to) + ")";
+    }
 }

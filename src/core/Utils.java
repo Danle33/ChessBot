@@ -9,4 +9,8 @@ public class Utils {
     public static boolean betweenInclusive(int a, int b, int c){
         return a <= b && b <= c;
     }
+
+    public static boolean inBoardBounds(int x){
+        return betweenInclusive(0, x, 63);
+    }
 }

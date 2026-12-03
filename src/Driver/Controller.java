@@ -12,11 +12,13 @@ public class Controller {
     private BoardState boardState;
 
     public Controller(){
-        this.boardState = new BoardState();
     }
 
     public void setBotEngine(BotEngine botEngine) {
         this.botEngine = botEngine;
+    }
+    public BotEngine getBotEngine() {
+        return botEngine;
     }
 
     public void setChessFrame(ChessFrame chessFrame) {

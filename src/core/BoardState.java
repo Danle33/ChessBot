@@ -1,5 +1,7 @@
 package core;
 
+import Driver.Controller;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -8,13 +10,18 @@ import static core.Utils.idx;
 
 public class BoardState {
 
+    private Controller controller;
+    private BotEngine botEngine;
+
     private PieceType[] board = new PieceType[64];
     private List<Move> legalMoves = new ArrayList<>();
     private boolean isWhiteTurn = true;
 
-    public BoardState(){
+    public BoardState(Controller controller){
+        this.controller = controller;
+        this.botEngine = controller.getBotEngine();
+
         reset();
-        generateLegalMoves();
     }
 
     public void generateLegalMoves(){
@@ -40,6 +47,15 @@ public class BoardState {
     private void postMoveUpdate(){
         isWhiteTurn = !isWhiteTurn;
         generateLegalMoves();
+
+        if (isBotTurn()){
+            Move move = botEngine.playMove();
+            playMove(move);
+        }
+    }
+
+    private boolean isBotTurn() {
+        return (isWhiteTurn && botEngine.isWhite()) || (!isWhiteTurn && !botEngine.isWhite());
     }
 
     public void reset(){
@@ -76,6 +92,8 @@ public class BoardState {
     public PieceType[] getBoard() {
         return board.clone();
     }
+
+    public List<Move> getLegalMoves() { return new ArrayList<>(legalMoves); }
 
     public void setBoard(PieceType[] board) {
         this.board = board.clone();

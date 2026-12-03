@@ -30,7 +30,7 @@ public class MoveGenerator {
 
         // one square forward
         int to = (piece.isWhite() ? (from - 8) : (from + 8));
-        if (board[to] == null) {
+        if (Utils.inBoardBounds(to) && board[to] == null) {
             legalMoves.add(new Move(from, to));
         }
 
@@ -38,11 +38,11 @@ public class MoveGenerator {
         int to1 = (piece.isWhite() ? (from - 9) : (from + 9));
         int to2 = (piece.isWhite() ? (from - 7) : (from + 7));
 
-        if (board[to1] != null && board[to1].getColor() != piece.getColor()){
+        if (Utils.inBoardBounds(to1) && board[to1] != null && board[to1].getColor() != piece.getColor()){
             legalMoves.add(new Move(from, to1));
         }
 
-        if (board[to2] != null && board[to2].getColor() != piece.getColor()){
+        if (Utils.inBoardBounds(to2) && board[to2] != null && board[to2].getColor() != piece.getColor()){
             legalMoves.add(new Move(from, to2));
         }
 
@@ -72,7 +72,7 @@ public class MoveGenerator {
         tos[7] = (from + 8 - 2);
 
         for (Integer to : tos){
-            if (Utils.betweenInclusive(0, to, 63)) {
+            if (Utils.inBoardBounds(to)) {
 
                 if (board[to] == null || (board[to] != null && piece.getColor() != board[to].getColor())){
                     legalMoves.add(new Move(from, to));

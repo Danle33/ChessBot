@@ -21,6 +21,7 @@ public enum PieceType {
 
     private final Color color;
     private final int baseValue;
+    private boolean moved = false;
 
     PieceType(boolean white, int baseValue) {
         this.white = white;

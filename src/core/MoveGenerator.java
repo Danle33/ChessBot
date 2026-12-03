@@ -4,8 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MoveGenerator {
-    public static List<Move> generateLegalMoves(PieceType[] board, boolean isWhiteTurn){
+    public static List<Move> generateLegalMoves(BoardState boardState){
         List<Move> legalMoves = new ArrayList<>();
+
+        PieceType[] board = boardState.getBoard();
+        boolean isWhiteTurn = boardState.isWhiteTurn();
 
         for (int i = 0; i < 64; ++i) {
             PieceType piece = board[i];
@@ -15,29 +18,66 @@ public class MoveGenerator {
             }
 
             if (piece == PieceType.WHITE_PAWN || piece == PieceType.BLACK_PAWN){
-                legalMoves.addAll(generateLegalMovesPawn(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesPawn(board, piece, i));
             }
             else if (piece == PieceType.WHITE_KNIGHT || piece == PieceType.BLACK_KNIGHT){
-                legalMoves.addAll(generateLegalMovesKnight(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesKnight(board, piece, i));
             }
             else if (piece == PieceType.WHITE_BISHOP || piece == PieceType.BLACK_BISHOP){
-                legalMoves.addAll(generateLegalMovesBishop(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesBishop(board, piece, i));
             }
             else if (piece == PieceType.WHITE_ROOK || piece == PieceType.BLACK_ROOK){
-                legalMoves.addAll(generateLegalMovesRook(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesRook(board, piece, i));
             }
             else if (piece == PieceType.WHITE_QUEEN || piece == PieceType.BLACK_QUEEN){
-                legalMoves.addAll(generateLegalMovesQueen(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesQueen(board, piece, i));
             }
             else if (piece == PieceType.WHITE_KING || piece == PieceType.BLACK_KING){
-                legalMoves.addAll(generateLegalMovesKing(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesKing(board, piece, i));
+
+                // Handle castling
+                boolean[] hasMoved = boardState.getHasMoved();
+                if (!hasMoved[i]) {
+                    int rookIdxRight = i + 3;
+                    int rookIdxLeft = i - 4;
+
+                    if (Utils.inBoardBounds(rookIdxRight) && ((board[rookIdxRight] == PieceType.WHITE_ROOK && piece.isWhite())
+                        || (board[rookIdxRight] == PieceType.BLACK_ROOK && piece.isBlack()))) {
+
+                        if (!hasMoved[rookIdxRight]) {
+
+                            // check is empty between them
+                            if (board[i + 1] == null && board[i + 2] == null) {
+
+                                // TODO: check if any between squares are attacked
+
+                                legalMoves.add(new Move(i, i + 2, MoveType.CASTLE_SHORT));
+                            }
+                        }
+                    }
+
+                    if (Utils.inBoardBounds(rookIdxLeft) && ((board[rookIdxLeft] == PieceType.WHITE_ROOK && piece.isWhite())
+                            || (board[rookIdxLeft] == PieceType.BLACK_ROOK && piece.isBlack()))) {
+
+                        if (!hasMoved[rookIdxLeft]) {
+
+                            // check is empty between them
+                            if (board[i - 1] == null && board[i - 2] == null && board[i - 3] == null) {
+
+                                // TODO: check if any between squares are attacked
+
+                                legalMoves.add(new Move(i, i - 2, MoveType.CASTLE_LONG));
+                            }
+                        }
+                    }
+                }
             }
         }
 
         return legalMoves;
     }
 
-    private static List<Move> generateLegalMovesPawn(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesPawn(PieceType[] board, PieceType piece, int from){
         List<Move> legalMoves = new ArrayList<>();
 
         // one square forward
@@ -54,14 +94,14 @@ public class MoveGenerator {
                 && !overflowPawn(from, to1)
                 && board[to1] != null
                 && board[to1].getColor() != piece.getColor()) {
-            legalMoves.add(new Move(from, to1));
+            legalMoves.add(new Move(from, to1, MoveType.CAPTURE));
         }
 
         if (Utils.inBoardBounds(to2)
                 && !overflowPawn(from, to2)
                 && board[to2] != null
                 && board[to2].getColor() != piece.getColor()) {
-            legalMoves.add(new Move(from, to2));
+            legalMoves.add(new Move(from, to2, MoveType.CAPTURE));
         }
 
         // Starting rank two squares forward
@@ -77,8 +117,6 @@ public class MoveGenerator {
     }
 
     private static boolean overflowPawn(int from, int to) {
-        assert (Utils.inBoardBounds(from));
-        assert (Utils.inBoardBounds(to));
 
         int fromRow = from / 8, fromCol = from % 8;
         int toRow = to / 8, toCol = to % 8;
@@ -87,7 +125,7 @@ public class MoveGenerator {
         return !(rowDiff == 1 && colDiff == 1);
     }
 
-    private static List<Move> generateLegalMovesKnight(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesKnight(PieceType[] board, PieceType piece, int from){
         List<Move> legalMoves = new ArrayList<>();
 
         int[] tos = new int[8];
@@ -102,8 +140,12 @@ public class MoveGenerator {
 
         for (Integer to : tos){
             if (Utils.inBoardBounds(to) && !overflowKnight(from, to)) {
-                if (board[to] == null || (board[to] != null && piece.getColor() != board[to].getColor())){
+                if (board[to] == null){
                     legalMoves.add(new Move(from, to));
+                }
+
+                if (board[to] != null && piece.getColor() != board[to].getColor()){
+                    legalMoves.add(new Move(from, to, MoveType.CAPTURE));
                 }
             }
         }
@@ -112,8 +154,6 @@ public class MoveGenerator {
     }
 
     private static boolean overflowKnight(int from, int to) {
-        assert (Utils.inBoardBounds(from));
-        assert (Utils.inBoardBounds(to));
 
         int fromRow = from / 8, fromCol = from % 8;
         int toRow = to / 8, toCol = to % 8;
@@ -122,7 +162,7 @@ public class MoveGenerator {
         return !((rowDiff == 2 && colDiff == 1) || (rowDiff == 1 && colDiff == 2));
     }
 
-    private static List<Move> generateLegalMovesBishop(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesBishop(PieceType[] board, PieceType piece, int from){
         List<Move> legalMoves = new ArrayList<>();
 
         int[] offsets = new int[]{-9, -7, 9, 7};
@@ -136,7 +176,7 @@ public class MoveGenerator {
 
                 if (board[to] != null){
                     if (piece.getColor() != board[to].getColor()) {
-                        legalMoves.add(new Move(from, to));
+                        legalMoves.add(new Move(from, to, MoveType.CAPTURE));
                     }
                     break;
                 }
@@ -152,8 +192,6 @@ public class MoveGenerator {
     }
 
     private static boolean overflowBishop(int from, int to) {
-        assert (Utils.inBoardBounds(from));
-        assert (Utils.inBoardBounds(to));
 
         int fromRow = from / 8, fromCol = from % 8;
         int toRow = to / 8, toCol = to % 8;
@@ -162,7 +200,7 @@ public class MoveGenerator {
         return !(rowDiff == 1 && colDiff == 1);
     }
 
-    private static List<Move> generateLegalMovesRook(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesRook(PieceType[] board, PieceType piece, int from){
         List<Move> legalMoves = new ArrayList<>();
 
         int[] offsets = new int[]{-8, 1, 8, -1};
@@ -176,7 +214,7 @@ public class MoveGenerator {
 
                 if (board[to] != null){
                     if (piece.getColor() != board[to].getColor()) {
-                        legalMoves.add(new Move(from, to));
+                        legalMoves.add(new Move(from, to, MoveType.CAPTURE));
                     }
                     break;
                 }
@@ -192,8 +230,6 @@ public class MoveGenerator {
     }
 
     private static boolean overflowRook(int from, int to) {
-        assert (Utils.inBoardBounds(from));
-        assert (Utils.inBoardBounds(to));
 
         int fromRow = from / 8, fromCol = from % 8;
         int toRow = to / 8, toCol = to % 8;
@@ -202,7 +238,7 @@ public class MoveGenerator {
         return !((rowDiff == 1 && colDiff == 0) || (rowDiff == 0 && colDiff == 1));
     }
 
-    private static List<Move> generateLegalMovesQueen(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesQueen(PieceType[] board, PieceType piece, int from){
         List<Move> legalMoves = new ArrayList<>();
 
         int[] offsets = new int[]{-8, -7, 1, 9, 8, 7, -1, -9};
@@ -216,7 +252,7 @@ public class MoveGenerator {
 
                 if (board[to] != null){
                     if (piece.getColor() != board[to].getColor()) {
-                        legalMoves.add(new Move(from, to));
+                        legalMoves.add(new Move(from, to, MoveType.CAPTURE));
                     }
                     break;
                 }
@@ -232,8 +268,6 @@ public class MoveGenerator {
     }
 
     private static boolean overflowQueen(int from, int to) {
-        assert (Utils.inBoardBounds(from));
-        assert (Utils.inBoardBounds(to));
 
         int fromRow = from / 8, fromCol = from % 8;
         int toRow = to / 8, toCol = to % 8;
@@ -242,7 +276,7 @@ public class MoveGenerator {
         return !((rowDiff == 1 && colDiff == 0) || (rowDiff == 0 && colDiff == 1) || (rowDiff == 1 && colDiff == 1));
     }
 
-    private static List<Move> generateLegalMovesKing(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesKing(PieceType[] board, PieceType piece, int from){
         List<Move> legalMoves = new ArrayList<>();
 
         int[] offsets = new int[]{-8, -7, 1, 9, 8, 7, -1, -9};
@@ -256,7 +290,7 @@ public class MoveGenerator {
 
                 if (board[to] != null){
                     if (piece.getColor() != board[to].getColor()) {
-                        legalMoves.add(new Move(from, to));
+                        legalMoves.add(new Move(from, to, MoveType.CAPTURE));
                     }
                     break;
                 }
@@ -272,8 +306,6 @@ public class MoveGenerator {
     }
 
     private static boolean overflowKing(int from, int to) {
-        assert (Utils.inBoardBounds(from));
-        assert (Utils.inBoardBounds(to));
 
         int fromRow = from / 8, fromCol = from % 8;
         int toRow = to / 8, toCol = to % 8;

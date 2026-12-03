@@ -15,6 +15,8 @@ public class BoardState {
 
     private PieceType[] board = new PieceType[64];
     private List<Move> legalMoves = new ArrayList<>();
+    private boolean[] hasMoved = new boolean[64];
+
     private boolean isWhiteTurn = true;
 
     public BoardState(Controller controller){
@@ -25,7 +27,7 @@ public class BoardState {
     }
 
     public void generateLegalMoves(){
-        legalMoves = MoveGenerator.generateLegalMoves(board, isWhiteTurn);
+        legalMoves = MoveGenerator.generateLegalMoves(this);
     }
 
     public boolean checkMove(Move move){
@@ -38,6 +40,9 @@ public class BoardState {
     }
 
     public void playMove(Move move) {
+        hasMoved[move.from()] = false;
+        hasMoved[move.to()] = true;
+
         board[move.to()] = board[move.from()];
         board[move.from()] = null;
 
@@ -87,6 +92,7 @@ public class BoardState {
         board[idx(7, 7)] = PieceType.WHITE_ROOK;
 
         isWhiteTurn = true;
+        hasMoved = new boolean[64];
         generateLegalMoves();
     }
 
@@ -110,5 +116,13 @@ public class BoardState {
 
     public void setBoard(PieceType[] board) {
         this.board = board.clone();
+    }
+
+    public boolean[] getHasMoved() {
+        return hasMoved;
+    }
+
+    public boolean isWhiteTurn() {
+        return isWhiteTurn;
     }
 }

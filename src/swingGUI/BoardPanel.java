@@ -64,6 +64,10 @@ public class BoardPanel extends JPanel {
 
                     repaint();
                 }
+                else {
+                    availableMoves = null;
+                    repaint();
+                }
             }
 
             @Override

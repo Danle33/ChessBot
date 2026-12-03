@@ -25,6 +25,10 @@ public class BotEngine {
         BoardState boardState = controller.getBoardState();
         List<Move> legalMoves = boardState.getLegalMoves();
 
+        if (legalMoves == null || legalMoves.isEmpty()) {
+            throw new RuntimeException("Bot does not have any moves to play");
+        }
+
         Random rand = new Random();
         return legalMoves.get(rand.nextInt(legalMoves.size()));
     }

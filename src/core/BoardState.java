@@ -23,12 +23,10 @@ public class BoardState {
     public BoardState(Controller controller){
         this.controller = controller;
         this.botEngine = controller.getBotEngine();
-
-        reset();
     }
 
     public void generateLegalMoves(){
-        legalMoves = MoveGenerator.generateLegalMoves(this);
+        legalMoves = MoveGenerator.generateLegalMoves(this, false);
     }
 
     // Checks and returns all moves that user wanted
@@ -101,7 +99,7 @@ public class BoardState {
         controller.getBoardPanel().fetchBoard();
 
         if (isBotTurn()){
-            playMove(botEngine.fetchMove());
+            //playMove(botEngine.fetchMove());
         }
     }
 
@@ -163,6 +161,7 @@ public class BoardState {
 
     public boolean[] getHasMoved() { return hasMoved; }
 
+    public void setWhiteTurn(boolean whiteTurn) { isWhiteTurn = whiteTurn; }
     public boolean isWhiteTurn() { return isWhiteTurn; }
 
     public int getEnPassantIdx() { return enPassantIdx; }

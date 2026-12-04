@@ -5,6 +5,7 @@ public class Move {
     private final int to;
     private MoveType moveType = MoveType.CLASSIC;
     private PieceType pieceTypePromotion = null;
+    private boolean eating = true;
 
     public Move(int from, int to) {
         this.from = from;
@@ -28,6 +29,12 @@ public class Move {
     public int to() { return to; }
     public MoveType moveType() { return moveType; }
     public PieceType pieceTypePromotion() { return pieceTypePromotion; }
+    public boolean eating() { return eating; }
+
+    public Move setEating(boolean eating) {
+        this.eating = eating;
+        return this;
+    }
 
     @Override
     public String toString() {

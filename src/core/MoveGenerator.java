@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MoveGenerator {
-    public static List<Move> generateLegalMoves(BoardState boardState){
+    public static List<Move> generateLegalMoves(BoardState boardState, boolean castlingSimulation){
+        // official means board state is calling, otherwise its a nested call
+
         List<Move> legalMoves = new ArrayList<>();
 
         PieceType[] board = boardState.getBoard();
@@ -49,9 +51,8 @@ public class MoveGenerator {
                             // check is empty between them
                             if (board[i + 1] == null && board[i + 2] == null) {
 
-                                // TODO: check if any between squares are attacked
-
-                                legalMoves.add(new Move(i, i + 2, MoveType.CASTLE_SHORT));
+                                if (castlingSimulation || (!castlingSimulation && !castlingThroughCheck(boardState, piece, i, true)))
+                                        legalMoves.add(new Move(i, i + 2, MoveType.CASTLE_SHORT));
                             }
                         }
                     }
@@ -64,9 +65,8 @@ public class MoveGenerator {
                             // check is empty between them
                             if (board[i - 1] == null && board[i - 2] == null && board[i - 3] == null) {
 
-                                // TODO: check if any between squares are attacked
-
-                                legalMoves.add(new Move(i, i - 2, MoveType.CASTLE_LONG));
+                                if (castlingSimulation || (!castlingSimulation && !castlingThroughCheck(boardState, piece, i, false)))
+                                    legalMoves.add(new Move(i, i - 2, MoveType.CASTLE_LONG));
                             }
                         }
                     }
@@ -74,7 +74,15 @@ public class MoveGenerator {
             }
         }
 
+        if (!castlingSimulation)
+            removeMovesWhoLeaveKingInCheck(boardState, legalMoves);
         return legalMoves;
+    }
+
+    private static void removeMovesWhoLeaveKingInCheck(BoardState boardState, List<Move> pseudoLegalMoves) {
+        for (Move pseudoMove : pseudoLegalMoves) {
+
+        }
     }
 
     private static List<Move> generatePseudoLegalMovesPawn(BoardState boardState, PieceType piece, int from){
@@ -87,13 +95,13 @@ public class MoveGenerator {
 
             // Promotion
             if (Utils.betweenInclusive(0, to, 7) || Utils.betweenInclusive(56, to, 63)) {
-                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_ROOK : PieceType.BLACK_ROOK)));
-                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_BISHOP : PieceType.BLACK_BISHOP)));
-                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_KNIGHT : PieceType.BLACK_KNIGHT)));
-                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_QUEEN : PieceType.BLACK_QUEEN)));
+                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_ROOK : PieceType.BLACK_ROOK)).setEating(false));
+                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_BISHOP : PieceType.BLACK_BISHOP)).setEating(false));
+                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_KNIGHT : PieceType.BLACK_KNIGHT)).setEating(false));
+                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_QUEEN : PieceType.BLACK_QUEEN)).setEating(false));
             }
             else
-                legalMoves.add(new Move(from, to));
+                legalMoves.add(new Move(from, to).setEating(false));
         }
 
         // diagonal capture
@@ -154,7 +162,7 @@ public class MoveGenerator {
             || (piece.isBlack() && Utils.betweenInclusive(8, from, 15))) {
 
             if (board[from + (piece.isWhite() ? -8 : 8)] == null && board[from + (piece.isWhite() ? -16 : 16)] == null){
-                legalMoves.add(new Move(from, from + (piece.isWhite() ? -16 : 16), MoveType.PAWN_2_SQUARES));
+                legalMoves.add(new Move(from, from + (piece.isWhite() ? -16 : 16), MoveType.PAWN_2_SQUARES).setEating(false));
             }
         }
 
@@ -162,7 +170,7 @@ public class MoveGenerator {
     }
 
     private static boolean overflowPawn(int from, int to) {
-
+        // only called while capturing
         int fromRow = from / 8, fromCol = from % 8;
         int toRow = to / 8, toCol = to % 8;
 
@@ -362,5 +370,28 @@ public class MoveGenerator {
 
         int rowDiff = Math.abs(fromRow - toRow), colDiff = Math.abs(fromCol - toCol);
         return !((rowDiff == 1 && colDiff == 0) || (rowDiff == 0 && colDiff == 1) || (rowDiff == 1 && colDiff == 1));
+    }
+
+    private static boolean castlingThroughCheck(BoardState boardState, PieceType piece, int from, boolean castleShort){
+        PieceType[] board = boardState.getBoard();
+
+        java.util.List<Integer> kingPathIdxs = new ArrayList<>();
+        kingPathIdxs.add(from);
+        kingPathIdxs.add(from + (castleShort ? 1 : -1));
+        kingPathIdxs.add(from + (castleShort ? 2 : -2));
+
+
+        // Generate opponents moves if current player does nothing
+        boardState.setWhiteTurn(!boardState.isWhiteTurn());
+        List<Move> opponentLegalMoves = generateLegalMoves(boardState, true);
+        for (Move opponentMove : opponentLegalMoves){
+            if (opponentMove.eating() && kingPathIdxs.contains(opponentMove.to())) {
+                boardState.setWhiteTurn(!boardState.isWhiteTurn());
+                return true;
+            }
+        }
+        boardState.setWhiteTurn(!boardState.isWhiteTurn());
+
+        return false;
     }
 }

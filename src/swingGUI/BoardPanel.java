@@ -86,12 +86,50 @@ public class BoardPanel extends JPanel {
                 if (targetIdx != -1 && targetIdx != draggedIdx) {
                     BoardState boardState = controller.getBoardState();
 
-                    Move move = boardState.checkMove(draggedIdx, targetIdx);
+                    java.util.List<Move> wantedMoves = boardState.checkMove(draggedIdx, targetIdx);
 
-                    if (move != null) {
-                        boardState.playMove(move);
-                        availableMoves = null;
-                        board = boardState.getBoard();
+                    if (wantedMoves != null && !wantedMoves.isEmpty()) {
+                        if (wantedMoves.size() == 1){
+                            boardState.playMove(wantedMoves.getFirst());
+                            availableMoves = null;
+                            board = boardState.getBoard();
+                        }
+                        else {
+                            // Promotion
+                            boolean isWhite = draggedPiece.isWhite();
+                            String[] options = {"Queen", "Rook", "Bishop", "Knight"};
+                            int choice = JOptionPane.showOptionDialog(
+                                    BoardPanel.this,
+                                    "Choose promoting piece:",
+                                    "Promotion",
+                                    JOptionPane.DEFAULT_OPTION,
+                                    JOptionPane.PLAIN_MESSAGE,
+                                    null,
+                                    options,
+                                    options[0]
+                            );
+
+                            PieceType targetPromo = switch (choice) {
+                                case 1 -> isWhite ? PieceType.WHITE_ROOK : PieceType.BLACK_ROOK;
+                                case 2 -> isWhite ? PieceType.WHITE_BISHOP : PieceType.BLACK_BISHOP;
+                                case 3 -> isWhite ? PieceType.WHITE_KNIGHT : PieceType.BLACK_KNIGHT;
+                                default -> isWhite ? PieceType.WHITE_QUEEN : PieceType.BLACK_QUEEN;
+                            };
+
+                            Move chosenMove = wantedMoves.getFirst();
+                            for (Move m : wantedMoves) {
+                                if (m.pieceTypePromotion() == targetPromo) {
+                                    chosenMove = m;
+                                    break;
+                                }
+                            }
+
+                            boardState.playMove(chosenMove);
+                            availableMoves = null;
+                            board = boardState.getBoard();
+
+                        }
+
                     }
                     else {
                         board = boardState.getBoard(); // retrieve an official board state

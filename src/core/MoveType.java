@@ -7,5 +7,6 @@ public enum MoveType {
     EN_PASSANT_CAPTURE,
     CASTLE_SHORT,
     CASTLE_LONG,
-    PROMOTION
+    PROMOTION,
+    CAPTURE_AND_PROMOTION
 }

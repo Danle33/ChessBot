@@ -84,7 +84,16 @@ public class MoveGenerator {
         // one square forward
         int to = (piece.isWhite() ? (from - 8) : (from + 8));
         if (Utils.inBoardBounds(to) && board[to] == null) {
-            legalMoves.add(new Move(from, to));
+
+            // Promotion
+            if (Utils.betweenInclusive(0, to, 7) || Utils.betweenInclusive(56, to, 63)) {
+                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_ROOK : PieceType.BLACK_ROOK)));
+                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_BISHOP : PieceType.BLACK_BISHOP)));
+                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_KNIGHT : PieceType.BLACK_KNIGHT)));
+                legalMoves.add(new Move(from, to, MoveType.PROMOTION, (piece.isWhite() ? PieceType.WHITE_QUEEN : PieceType.BLACK_QUEEN)));
+            }
+            else
+                legalMoves.add(new Move(from, to));
         }
 
         // diagonal capture
@@ -95,14 +104,32 @@ public class MoveGenerator {
                 && !overflowPawn(from, to1)
                 && board[to1] != null
                 && board[to1].getColor() != piece.getColor()) {
-            legalMoves.add(new Move(from, to1, MoveType.CAPTURE));
+
+            // Promotion
+            if (Utils.betweenInclusive(0, to1, 7) || Utils.betweenInclusive(56, to1, 63)) {
+                legalMoves.add(new Move(from, to1, MoveType.CAPTURE_AND_PROMOTION, (piece.isWhite() ? PieceType.WHITE_ROOK : PieceType.BLACK_ROOK)));
+                legalMoves.add(new Move(from, to1, MoveType.CAPTURE_AND_PROMOTION, (piece.isWhite() ? PieceType.WHITE_BISHOP : PieceType.BLACK_BISHOP)));
+                legalMoves.add(new Move(from, to1, MoveType.CAPTURE_AND_PROMOTION, (piece.isWhite() ? PieceType.WHITE_KNIGHT : PieceType.BLACK_KNIGHT)));
+                legalMoves.add(new Move(from, to1, MoveType.CAPTURE_AND_PROMOTION, (piece.isWhite() ? PieceType.WHITE_QUEEN : PieceType.BLACK_QUEEN)));
+            }
+            else
+                legalMoves.add(new Move(from, to1, MoveType.CAPTURE));
         }
 
         if (Utils.inBoardBounds(to2)
                 && !overflowPawn(from, to2)
                 && board[to2] != null
                 && board[to2].getColor() != piece.getColor()) {
-            legalMoves.add(new Move(from, to2, MoveType.CAPTURE));
+
+            // Promotion
+            if (Utils.betweenInclusive(0, to2, 7) || Utils.betweenInclusive(56, to2, 63)) {
+                legalMoves.add(new Move(from, to2, MoveType.CAPTURE_AND_PROMOTION, (piece.isWhite() ? PieceType.WHITE_ROOK : PieceType.BLACK_ROOK)));
+                legalMoves.add(new Move(from, to2, MoveType.CAPTURE_AND_PROMOTION, (piece.isWhite() ? PieceType.WHITE_BISHOP : PieceType.BLACK_BISHOP)));
+                legalMoves.add(new Move(from, to2, MoveType.CAPTURE_AND_PROMOTION, (piece.isWhite() ? PieceType.WHITE_KNIGHT : PieceType.BLACK_KNIGHT)));
+                legalMoves.add(new Move(from, to2, MoveType.CAPTURE_AND_PROMOTION, (piece.isWhite() ? PieceType.WHITE_QUEEN : PieceType.BLACK_QUEEN)));
+            }
+            else
+                legalMoves.add(new Move(from, to2, MoveType.CAPTURE));
         }
 
         // En passant capture

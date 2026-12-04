@@ -31,15 +31,16 @@ public class BoardState {
         legalMoves = MoveGenerator.generateLegalMoves(this);
     }
 
-    // Checks if from-to move is legal and returns it if so
-    public Move checkMove(int from, int to){
-        Move move = new Move(from, to);
+    // Checks and returns all moves that user wanted
+    // Returns multiple moves only in case of a promotion, because they all have the same from and to indexes
+    public List<Move> checkMove(int from, int to){
+        List<Move> wantedMoves = new ArrayList<>();
         for (Move legalMove : legalMoves){
-            if (legalMove.equals(move))
-                return legalMove;
+            if (from == legalMove.from() && to == legalMove.to())
+                wantedMoves.add(legalMove);
         }
 
-        return null;
+        return wantedMoves;
     }
 
     public void playMove(Move move) {
@@ -59,6 +60,10 @@ public class BoardState {
         else enPassantIdx = -1;
 
         movePiece(move.from(), move.to());
+
+        // Handle promotion
+        if (move.moveType() == MoveType.PROMOTION || move.moveType() == MoveType.CAPTURE_AND_PROMOTION)
+            board[move.to()] = move.pieceTypePromotion();
 
         // Handle castled
         if (move.moveType() == MoveType.CASTLE_SHORT) {
@@ -96,7 +101,7 @@ public class BoardState {
         controller.getBoardPanel().fetchBoard();
 
         if (isBotTurn()){
-            //playMove(botEngine.fetchMove());
+            playMove(botEngine.fetchMove());
         }
     }
 

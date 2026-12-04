@@ -16,6 +16,7 @@ public class BoardState {
     private PieceType[] board = new PieceType[64];
     private List<Move> legalMoves = new ArrayList<>();
     private boolean[] hasMoved = new boolean[64];
+    private int enPassantIdx = -1;
 
     private boolean isWhiteTurn = true;
 
@@ -30,23 +31,62 @@ public class BoardState {
         legalMoves = MoveGenerator.generateLegalMoves(this);
     }
 
-    public boolean checkMove(Move move){
+    // Checks if from-to move is legal and returns it if so
+    public Move checkMove(int from, int to){
+        Move move = new Move(from, to);
         for (Move legalMove : legalMoves){
-            if (move.equals(legalMove))
-                return true;
+            if (legalMove.equals(move))
+                return legalMove;
         }
 
-        return false;
+        return null;
     }
 
     public void playMove(Move move) {
         hasMoved[move.from()] = false;
         hasMoved[move.to()] = true;
 
-        board[move.to()] = board[move.from()];
-        board[move.from()] = null;
+        // Handle en passant capture
+        if (move.moveType() == MoveType.EN_PASSANT_CAPTURE) {
+            int opponentPawnIdx = enPassantIdx + (board[move.from()].isWhite() ? 8 : -8);
+            board[opponentPawnIdx] = null;
+        }
+
+        // Handle pawn 2 squares
+        if (move.moveType() == MoveType.PAWN_2_SQUARES) {
+            enPassantIdx = move.from() + (board[move.from()].isWhite() ? -8 : 8);
+        }
+        else enPassantIdx = -1;
+
+        movePiece(move.from(), move.to());
+
+        // Handle castled
+        if (move.moveType() == MoveType.CASTLE_SHORT) {
+            int rookIdxFrom = move.to() + 1;
+            int rookIdxTo = rookIdxFrom - 2;
+
+            hasMoved[rookIdxFrom] = false;
+            hasMoved[rookIdxTo] = true;
+
+            movePiece(rookIdxFrom, rookIdxTo);
+        }
+        else if (move.moveType() == MoveType.CASTLE_LONG) {
+            int rookIdxFrom = move.to() - 2;
+            int rookIdxTo = rookIdxFrom + 3;
+
+            hasMoved[rookIdxFrom] = false;
+            hasMoved[rookIdxTo] = true;
+
+            movePiece(rookIdxFrom, rookIdxTo);
+        }
 
         postMoveUpdate();
+    }
+
+    // Move a singular piece, gets called two times in case of castling
+    private void movePiece(int from, int to) {
+        board[to] = board[from];
+        board[from] = null;
     }
 
     private void postMoveUpdate(){
@@ -56,7 +96,7 @@ public class BoardState {
         controller.getBoardPanel().fetchBoard();
 
         if (isBotTurn()){
-            playMove(botEngine.fetchMove());
+            //playMove(botEngine.fetchMove());
         }
     }
 
@@ -114,15 +154,11 @@ public class BoardState {
         return availableMoves;
     }
 
-    public void setBoard(PieceType[] board) {
-        this.board = board.clone();
-    }
+    public void setBoard(PieceType[] board) { this.board = board.clone(); }
 
-    public boolean[] getHasMoved() {
-        return hasMoved;
-    }
+    public boolean[] getHasMoved() { return hasMoved; }
 
-    public boolean isWhiteTurn() {
-        return isWhiteTurn;
-    }
+    public boolean isWhiteTurn() { return isWhiteTurn; }
+
+    public int getEnPassantIdx() { return enPassantIdx; }
 }

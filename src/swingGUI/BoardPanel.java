@@ -29,7 +29,7 @@ public class BoardPanel extends JPanel {
     private boolean flipped = false; // false = white down, true = black down
 
     // Drag state
-    private int draggedIndex = -1;
+    private int draggedIdx = -1;
     private PieceType draggedPiece = null;
     private int dragX = 0;
     private int dragY = 0;
@@ -54,7 +54,7 @@ public class BoardPanel extends JPanel {
                 if (!SwingUtilities.isLeftMouseButton(e)) return;
                 int idx = screenToBoardIndex(e.getX(), e.getY());
                 if (idx != -1 && board[idx] != null) {
-                    draggedIndex = idx;
+                    draggedIdx = idx;
                     draggedPiece = board[idx];
                     board[idx] = null;
                     dragX = e.getX();
@@ -83,12 +83,12 @@ public class BoardPanel extends JPanel {
                 if (draggedPiece == null) return;
 
                 int targetIdx = screenToBoardIndex(e.getX(), e.getY());
-                if (targetIdx != -1 && targetIdx != draggedIndex) {
+                if (targetIdx != -1 && targetIdx != draggedIdx) {
                     BoardState boardState = controller.getBoardState();
 
-                    Move move = new Move(draggedIndex, targetIdx);
+                    Move move = boardState.checkMove(draggedIdx, targetIdx);
 
-                    if (boardState.checkMove(move)) {
+                    if (move != null) {
                         boardState.playMove(move);
                         availableMoves = null;
                         board = boardState.getBoard();
@@ -96,12 +96,12 @@ public class BoardPanel extends JPanel {
                     else {
                         board = boardState.getBoard(); // retrieve an official board state
                     }
-                } else if (draggedIndex != -1) {
+                } else if (draggedIdx != -1) {
                     // Pusteno van table ili vraceno na isto polje: nije odigran novi potez
-                    board[draggedIndex] = draggedPiece;
+                    board[draggedIdx] = draggedPiece;
                 }
 
-                draggedIndex = -1;
+                draggedIdx = -1;
                 draggedPiece = null;
                 repaint();
             }
@@ -116,12 +116,12 @@ public class BoardPanel extends JPanel {
     }
 
     private void fetchAvailableMoves() {
-        availableMoves = controller.getBoardState().getAvailableMoves(draggedIndex);
+        availableMoves = controller.getBoardState().getAvailableMoves(draggedIdx);
     }
 
     public void resetBoard() {
         fetchBoard();
-        draggedIndex = -1;
+        draggedIdx = -1;
         draggedPiece = null;
         availableMoves = null;
         repaint();
@@ -129,7 +129,7 @@ public class BoardPanel extends JPanel {
 
     public void flip() {
         flipped = !flipped;
-        draggedIndex = -1;
+        draggedIdx = -1;
         draggedPiece = null;
         repaint();
     }

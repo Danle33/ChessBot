@@ -18,22 +18,22 @@ public class MoveGenerator {
             }
 
             if (piece == PieceType.WHITE_PAWN || piece == PieceType.BLACK_PAWN){
-                legalMoves.addAll(generatePseudoLegalMovesPawn(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesPawn(boardState, piece, i));
             }
             else if (piece == PieceType.WHITE_KNIGHT || piece == PieceType.BLACK_KNIGHT){
-                legalMoves.addAll(generatePseudoLegalMovesKnight(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesKnight(boardState, piece, i));
             }
             else if (piece == PieceType.WHITE_BISHOP || piece == PieceType.BLACK_BISHOP){
-                legalMoves.addAll(generatePseudoLegalMovesBishop(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesBishop(boardState, piece, i));
             }
             else if (piece == PieceType.WHITE_ROOK || piece == PieceType.BLACK_ROOK){
-                legalMoves.addAll(generatePseudoLegalMovesRook(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesRook(boardState, piece, i));
             }
             else if (piece == PieceType.WHITE_QUEEN || piece == PieceType.BLACK_QUEEN){
-                legalMoves.addAll(generatePseudoLegalMovesQueen(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesQueen(boardState, piece, i));
             }
             else if (piece == PieceType.WHITE_KING || piece == PieceType.BLACK_KING){
-                legalMoves.addAll(generatePseudoLegalMovesKing(board, piece, i));
+                legalMoves.addAll(generatePseudoLegalMovesKing(boardState, piece, i));
 
                 // Handle castling
                 boolean[] hasMoved = boardState.getHasMoved();
@@ -77,7 +77,8 @@ public class MoveGenerator {
         return legalMoves;
     }
 
-    private static List<Move> generatePseudoLegalMovesPawn(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesPawn(BoardState boardState, PieceType piece, int from){
+        PieceType[] board = boardState.getBoard();
         List<Move> legalMoves = new ArrayList<>();
 
         // one square forward
@@ -104,12 +105,29 @@ public class MoveGenerator {
             legalMoves.add(new Move(from, to2, MoveType.CAPTURE));
         }
 
+        // En passant capture
+        int enPassantIdx = boardState.getEnPassantIdx();
+        if (enPassantIdx != -1) {
+            int opponentPawnIdx = piece.isWhite() ? (enPassantIdx + 8) : (enPassantIdx - 8);
+
+            if (from + 1 == opponentPawnIdx) {
+                if (!overflowPawn(from, enPassantIdx)) {
+                    legalMoves.add(new Move(from, enPassantIdx, MoveType.EN_PASSANT_CAPTURE));
+                }
+            }
+            if (from - 1 == opponentPawnIdx) {
+                if (!overflowPawn(from, enPassantIdx)) {
+                    legalMoves.add(new Move(from, enPassantIdx, MoveType.EN_PASSANT_CAPTURE));
+                }
+            }
+        }
+
         // Starting rank two squares forward
         if ((piece.isWhite() && Utils.betweenInclusive(48, from, 55))
             || (piece.isBlack() && Utils.betweenInclusive(8, from, 15))) {
 
             if (board[from + (piece.isWhite() ? -8 : 8)] == null && board[from + (piece.isWhite() ? -16 : 16)] == null){
-                legalMoves.add(new Move(from, from + (piece.isWhite() ? -16 : 16)));
+                legalMoves.add(new Move(from, from + (piece.isWhite() ? -16 : 16), MoveType.PAWN_2_SQUARES));
             }
         }
 
@@ -125,7 +143,8 @@ public class MoveGenerator {
         return !(rowDiff == 1 && colDiff == 1);
     }
 
-    private static List<Move> generatePseudoLegalMovesKnight(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesKnight(BoardState boardState, PieceType piece, int from){
+        PieceType[] board = boardState.getBoard();
         List<Move> legalMoves = new ArrayList<>();
 
         int[] tos = new int[8];
@@ -162,7 +181,8 @@ public class MoveGenerator {
         return !((rowDiff == 2 && colDiff == 1) || (rowDiff == 1 && colDiff == 2));
     }
 
-    private static List<Move> generatePseudoLegalMovesBishop(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesBishop(BoardState boardState, PieceType piece, int from){
+        PieceType[] board = boardState.getBoard();
         List<Move> legalMoves = new ArrayList<>();
 
         int[] offsets = new int[]{-9, -7, 9, 7};
@@ -200,7 +220,8 @@ public class MoveGenerator {
         return !(rowDiff == 1 && colDiff == 1);
     }
 
-    private static List<Move> generatePseudoLegalMovesRook(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesRook(BoardState boardState, PieceType piece, int from){
+        PieceType[] board = boardState.getBoard();
         List<Move> legalMoves = new ArrayList<>();
 
         int[] offsets = new int[]{-8, 1, 8, -1};
@@ -238,7 +259,8 @@ public class MoveGenerator {
         return !((rowDiff == 1 && colDiff == 0) || (rowDiff == 0 && colDiff == 1));
     }
 
-    private static List<Move> generatePseudoLegalMovesQueen(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesQueen(BoardState boardState, PieceType piece, int from){
+        PieceType[] board = boardState.getBoard();
         List<Move> legalMoves = new ArrayList<>();
 
         int[] offsets = new int[]{-8, -7, 1, 9, 8, 7, -1, -9};
@@ -276,7 +298,8 @@ public class MoveGenerator {
         return !((rowDiff == 1 && colDiff == 0) || (rowDiff == 0 && colDiff == 1) || (rowDiff == 1 && colDiff == 1));
     }
 
-    private static List<Move> generatePseudoLegalMovesKing(PieceType[] board, PieceType piece, int from){
+    private static List<Move> generatePseudoLegalMovesKing(BoardState boardState, PieceType piece, int from){
+        PieceType[] board = boardState.getBoard();
         List<Move> legalMoves = new ArrayList<>();
 
         int[] offsets = new int[]{-8, -7, 1, 9, 8, 7, -1, -9};

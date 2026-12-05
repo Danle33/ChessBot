@@ -4,7 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MoveGenerator {
-    public static List<Move> generateLegalMoves(BoardState boardState, boolean castlingSimulation){
+    public enum Mode {
+        OFFICIAl,
+        CASTLING_SIMULATION,
+        KING_CHECK_SIMULATION
+    }
+
+    public static List<Move> generateLegalMoves(BoardState boardState, Mode mode){
         // official means board state is calling, otherwise its a nested call
 
         List<Move> legalMoves = new ArrayList<>();
@@ -51,7 +57,7 @@ public class MoveGenerator {
                             // check is empty between them
                             if (board[i + 1] == null && board[i + 2] == null) {
 
-                                if (castlingSimulation || (!castlingSimulation && !castlingThroughCheck(boardState, piece, i, true)))
+                                if (mode != Mode.OFFICIAl || (mode == Mode.OFFICIAl && !castlingThroughCheck(boardState, piece, i, true)))
                                         legalMoves.add(new Move(i, i + 2, MoveType.CASTLE_SHORT));
                             }
                         }
@@ -65,7 +71,7 @@ public class MoveGenerator {
                             // check is empty between them
                             if (board[i - 1] == null && board[i - 2] == null && board[i - 3] == null) {
 
-                                if (castlingSimulation || (!castlingSimulation && !castlingThroughCheck(boardState, piece, i, false)))
+                                if (mode != Mode.OFFICIAl || (mode == Mode.OFFICIAl && !castlingThroughCheck(boardState, piece, i, false)))
                                     legalMoves.add(new Move(i, i - 2, MoveType.CASTLE_LONG));
                             }
                         }
@@ -74,15 +80,49 @@ public class MoveGenerator {
             }
         }
 
-        if (!castlingSimulation)
-            removeMovesWhoLeaveKingInCheck(boardState, legalMoves);
+        if (mode == Mode.OFFICIAl)
+            legalMoves = removeMovesWhoLeaveKingInCheck(boardState, legalMoves);
         return legalMoves;
     }
 
-    private static void removeMovesWhoLeaveKingInCheck(BoardState boardState, List<Move> pseudoLegalMoves) {
-        for (Move pseudoMove : pseudoLegalMoves) {
+    private static List<Move> removeMovesWhoLeaveKingInCheck(BoardState boardState, List<Move> pseudoLegalMoves) {
+        List<Move> legalMoves = new ArrayList<>();
 
+        for (Move pseudoMove : pseudoLegalMoves) {
+            boardState.simulateMove(pseudoMove);
+
+            boolean validMove = true;
+            List<Move> opponentMoves = generateLegalMoves(boardState, Mode.KING_CHECK_SIMULATION);
+            for (Move opponentMove : opponentMoves) {
+
+                if ((opponentMove.moveType() == MoveType.CAPTURE
+                    || opponentMove.moveType() == MoveType.CAPTURE_AND_PROMOTION)
+                    && opponentMove.to() == findKingIdx(boardState)) {
+
+                    validMove = false;
+                    break;
+                }
+            }
+
+            if (validMove)
+                legalMoves.add(pseudoMove);
+
+            boardState.unsimulateMove();
         }
+
+        return legalMoves;
+    }
+
+    private static int findKingIdx(BoardState boardState){
+        PieceType[] board = boardState.getBoard();
+
+        for (int i = 0; i < 64; ++i){
+            PieceType piece = board[i];
+            if (piece == (boardState.isWhiteTurn() ? PieceType.BLACK_KING : PieceType.WHITE_KING))
+                return i;
+        }
+
+        throw new RuntimeException("King is missing from the board");
     }
 
     private static List<Move> generatePseudoLegalMovesPawn(BoardState boardState, PieceType piece, int from){
@@ -383,7 +423,7 @@ public class MoveGenerator {
 
         // Generate opponents moves if current player does nothing
         boardState.setWhiteTurn(!boardState.isWhiteTurn());
-        List<Move> opponentLegalMoves = generateLegalMoves(boardState, true);
+        List<Move> opponentLegalMoves = generateLegalMoves(boardState, Mode.CASTLING_SIMULATION);
         for (Move opponentMove : opponentLegalMoves){
             if (opponentMove.eating() && kingPathIdxs.contains(opponentMove.to())) {
                 boardState.setWhiteTurn(!boardState.isWhiteTurn());

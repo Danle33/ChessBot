@@ -19,6 +19,7 @@ public class BoardState {
     private int enPassantIdx = -1;
 
     private boolean isWhiteTurn = true;
+    private BoardState boardStateBeforeSimulation = null;
 
     public BoardState(Controller controller){
         this.controller = controller;
@@ -26,7 +27,7 @@ public class BoardState {
     }
 
     public void generateLegalMoves(){
-        legalMoves = MoveGenerator.generateLegalMoves(this, false);
+        legalMoves = MoveGenerator.generateLegalMoves(this, MoveGenerator.Mode.OFFICIAl);
     }
 
     // Checks and returns all moves that user wanted
@@ -41,7 +42,7 @@ public class BoardState {
         return wantedMoves;
     }
 
-    public void playMove(Move move) {
+    public void playMove(Move move, boolean simulation) {
         hasMoved[move.from()] = false;
         hasMoved[move.to()] = true;
 
@@ -83,7 +84,8 @@ public class BoardState {
             movePiece(rookIdxFrom, rookIdxTo);
         }
 
-        postMoveUpdate();
+        if (!simulation)
+            postMoveUpdate();
     }
 
     // Move a singular piece, gets called two times in case of castling
@@ -105,6 +107,30 @@ public class BoardState {
 
     private boolean isBotTurn() {
         return (isWhiteTurn && botEngine.isWhite()) || (!isWhiteTurn && !botEngine.isWhite());
+    }
+
+    private PieceType[] simBoardSnapshot = null;
+    private boolean[] simHasMovedSnapshot = null;
+    private int simEnPassantIdxSnapshot = -1;
+    private boolean simIsWhiteTurnSnapshot = true;
+
+    public void simulateMove(Move move) {
+        simBoardSnapshot = this.board.clone();
+        simHasMovedSnapshot = this.hasMoved.clone();
+        simEnPassantIdxSnapshot = this.enPassantIdx;
+        simIsWhiteTurnSnapshot = this.isWhiteTurn;
+
+        playMove(move, true);
+        isWhiteTurn = !isWhiteTurn;
+    }
+
+    public void unsimulateMove() {
+        if (simBoardSnapshot == null) return;
+
+        System.arraycopy(simBoardSnapshot, 0, this.board, 0, 64);
+        System.arraycopy(simHasMovedSnapshot, 0, this.hasMoved, 0, 64);
+        this.enPassantIdx = simEnPassantIdxSnapshot;
+        this.isWhiteTurn = simIsWhiteTurnSnapshot;
     }
 
     public void reset(){

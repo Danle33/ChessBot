@@ -17,7 +17,7 @@ public class BotEngine {
     public void reset(){
         if (white) {
             BoardState boardState = controller.getBoardState();
-            boardState.playMove(fetchMove());
+            boardState.playMove(fetchMove(), false);
         }
     }
 

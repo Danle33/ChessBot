@@ -2,15 +2,27 @@ package core;
 
 import Driver.Controller;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.List;
 
 import static core.Utils.idx;
 
 public class BoardState {
 
-    private static final String FEN_BEGIN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    public static final String FEN_BEGIN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    public static final String FEN_KIWIPETE = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+    public static final String FEN_ILLEGAL_ENPASSANT = "8/3p4/8/K1P4r/8/6k1/8/8 b - - 0 1";
+    public static final String FEN_BLOCK_CHECK_DISCOVER_CHECK = "4k3/8/8/8/4N3/q3R3/4K3/8 b - - 0 1";
+    public static final String FEN_DOUBLE_CHECK = "4k3/3N4/8/1Q3r2/1q6/8/4K3/8 w - - 0 1";
+    public static final String FEN_ENPASSANT_HANDLES_CHECK = "8/8/8/4pP2/3K4/8/8/7k w - e6 0 1";
+    public static final String FEN_ILLEGAL_ENPASSANT_2 = "7b/8/8/3pP3/8/8/1K6/7k w - d6 0 1";
+    public static final String FEN_PAWN_PREVENTS_SHORT_CASTLE = "4k3/8/8/8/8/8/7p/R3K2R w KQ - 0 1";
+    public static final String FEN_CASTLE_ALLOWED = "4k3/8/8/8/8/8/1r6/R3K2R w KQ - 0 1";
+    public static final String FEN_CAPTURE_PROMOTION_ILLEGAL = "2b1k3/1P6/K7/8/8/8/8/8 w - - 0 1";
+    public static final String FEN_LOSING_CASTLING_RIGHTS = "b3k3/8/8/8/8/8/8/R3K2R b KQ - 0 1";
 
     private Controller controller;
     private BotEngine botEngine;
@@ -21,22 +33,43 @@ public class BoardState {
     private int enPassantIdx = -1;
 
     private boolean isWhiteTurn = true;
-    private BoardState boardStateBeforeSimulation = null;
 
-    public BoardState(Controller controller){
+    private record SimSnapshot(
+            PieceType[] board,
+            boolean[] hasMoved,
+            int enPassantIdx,
+            boolean isWhiteTurn
+    ) {}
+
+    private final Deque<SimSnapshot> simStack = new ArrayDeque<>();
+
+    public enum Outcome {
+        CHECKMATE, STALEMATE, TIMEOUT, RESIGNATION, INSUFFICIENT_MATERIAL, THREEFOLD_REPETITION, FIFTY_MOVE_RULE
+    }
+
+    private Outcome outcome = null;
+
+    // Headless constructor for standalone perft / engine tests without Swing UI
+    public BoardState() {}
+
+    public BoardState(Controller controller) {
         this.controller = controller;
         this.botEngine = controller.getBotEngine();
     }
 
-    public void generateLegalMoves(){
-        legalMoves = MoveGenerator.generateLegalMoves(this, MoveGenerator.Mode.OFFICIAL);
+    public void reset() {
+        loadFromFen(FEN_LOSING_CASTLING_RIGHTS);
+    }
+
+    public List<Move> generateLegalMoves() {
+        return MoveGenerator.generateLegalMoves(this, MoveGenerator.Mode.OFFICIAL);
     }
 
     // Checks and returns all moves that user wanted
     // Returns multiple moves only in case of a promotion, because they all have the same from and to indexes
-    public List<Move> checkMove(int from, int to){
+    public List<Move> checkMove(int from, int to) {
         List<Move> wantedMoves = new ArrayList<>();
-        for (Move legalMove : legalMoves){
+        for (Move legalMove : legalMoves) {
             if (from == legalMove.from() && to == legalMove.to())
                 wantedMoves.add(legalMove);
         }
@@ -57,16 +90,18 @@ public class BoardState {
         // Handle pawn 2 squares
         if (move.moveType() == MoveType.PAWN_2_SQUARES) {
             enPassantIdx = move.from() + (board[move.from()].isWhite() ? -8 : 8);
+        } else {
+            enPassantIdx = -1;
         }
-        else enPassantIdx = -1;
 
         movePiece(move.from(), move.to());
 
         // Handle promotion
-        if (move.moveType() == MoveType.PROMOTION || move.moveType() == MoveType.CAPTURE_AND_PROMOTION)
+        if (move.moveType() == MoveType.PROMOTION || move.moveType() == MoveType.CAPTURE_AND_PROMOTION) {
             board[move.to()] = move.pieceTypePromotion();
+        }
 
-        // Handle castled
+        // Handle castling
         if (move.moveType() == MoveType.CASTLE_SHORT) {
             int rookIdxFrom = move.to() + 1;
             int rookIdxTo = rookIdxFrom - 2;
@@ -75,8 +110,7 @@ public class BoardState {
             hasMoved[rookIdxTo] = true;
 
             movePiece(rookIdxFrom, rookIdxTo);
-        }
-        else if (move.moveType() == MoveType.CASTLE_LONG) {
+        } else if (move.moveType() == MoveType.CASTLE_LONG) {
             int rookIdxFrom = move.to() - 2;
             int rookIdxTo = rookIdxFrom + 3;
 
@@ -86,8 +120,9 @@ public class BoardState {
             movePiece(rookIdxFrom, rookIdxTo);
         }
 
-        if (!simulation)
+        if (!simulation) {
             postMoveUpdate();
+        }
     }
 
     // Move a singular piece, gets called two times in case of castling
@@ -96,47 +131,138 @@ public class BoardState {
         board[from] = null;
     }
 
-    private void postMoveUpdate(){
+    private void postMoveUpdate() {
         isWhiteTurn = !isWhiteTurn;
-        generateLegalMoves();
+        legalMoves = generateLegalMoves();
 
-        controller.getBoardPanel().fetchBoard();
-
-        if (isBotTurn()){
-            //playMove(botEngine.fetchMove());
+        if (controller != null && controller.getBoardPanel() != null) {
+            controller.getBoardPanel().fetchBoard();
         }
+
+        decideOutcome();
+        if (outcome != null) {
+            switch (outcome) {
+                case Outcome.CHECKMATE -> System.out.println("Checkmate, " + (isWhiteTurn ? "black" : "white") + " wins");
+                case Outcome.STALEMATE -> System.out.println("Stalemate, draw");
+                case Outcome.TIMEOUT -> System.out.println("Timeout, " + (isWhiteTurn ? "black" : "white") + " wins");
+                case Outcome.RESIGNATION -> System.out.println("Resignation, " + (isWhiteTurn ? "black" : "white") + " wins");
+                case Outcome.INSUFFICIENT_MATERIAL -> System.out.println("Insufficient material, draw");
+                case Outcome.THREEFOLD_REPETITION -> System.out.println("Threefold repetition, draw");
+                case Outcome.FIFTY_MOVE_RULE -> System.out.println("Fifty move rule, draw");
+                default -> throw new IllegalArgumentException("Invalid outcome");
+            }
+            return;
+        }
+
+        if (botEngine != null && isBotTurn()) {
+            // playMove(botEngine.fetchMove(), false);
+        }
+    }
+
+    private void decideOutcome() {
+        if (legalMoves.isEmpty()) {
+            if (kingInCheck()) {
+                outcome = Outcome.CHECKMATE;
+            } else {
+                outcome = Outcome.STALEMATE;
+            }
+        }
+
+        // TODO: handle other outcomes
+    }
+
+    private boolean kingInCheck() {
+        int kingIdx = -1;
+        PieceType targetKing = isWhiteTurn ? PieceType.WHITE_KING : PieceType.BLACK_KING;
+
+        for (int i = 0; i < 64; ++i) {
+            if (board[i] == targetKing) {
+                kingIdx = i;
+                break;
+            }
+        }
+
+        if (kingIdx == -1) throw new RuntimeException("Could not find king on the board");
+
+        // Generate opponents pseudo legal attacks (even pinned opponent pieces still give check)
+        isWhiteTurn = !isWhiteTurn;
+        List<Move> opponentAttacks = MoveGenerator.generateLegalMoves(this, MoveGenerator.Mode.KING_CHECK_SIMULATION);
+        isWhiteTurn = !isWhiteTurn;
+
+        for (Move move : opponentAttacks) {
+            if ((move.moveType() == MoveType.CAPTURE || move.moveType() == MoveType.CAPTURE_AND_PROMOTION)
+                    && move.to() == kingIdx) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private boolean isBotTurn() {
         return (isWhiteTurn && botEngine.isWhite()) || (!isWhiteTurn && !botEngine.isWhite());
     }
 
-    private PieceType[] simBoardSnapshot = null;
-    private boolean[] simHasMovedSnapshot = null;
-    private int simEnPassantIdxSnapshot = -1;
-    private boolean simIsWhiteTurnSnapshot = true;
-
     public void simulateMove(Move move) {
-        simBoardSnapshot = this.board.clone();
-        simHasMovedSnapshot = this.hasMoved.clone();
-        simEnPassantIdxSnapshot = this.enPassantIdx;
-        simIsWhiteTurnSnapshot = this.isWhiteTurn;
+        simStack.push(new SimSnapshot(
+                this.board.clone(),
+                this.hasMoved.clone(),
+                this.enPassantIdx,
+                this.isWhiteTurn
+        ));
 
         playMove(move, true);
         isWhiteTurn = !isWhiteTurn;
     }
 
     public void unsimulateMove() {
-        if (simBoardSnapshot == null) return;
+        if (simStack.isEmpty()) return;
 
-        System.arraycopy(simBoardSnapshot, 0, this.board, 0, 64);
-        System.arraycopy(simHasMovedSnapshot, 0, this.hasMoved, 0, 64);
-        this.enPassantIdx = simEnPassantIdxSnapshot;
-        this.isWhiteTurn = simIsWhiteTurnSnapshot;
+        SimSnapshot snap = simStack.pop();
+        System.arraycopy(snap.board(), 0, this.board, 0, 64);
+        System.arraycopy(snap.hasMoved(), 0, this.hasMoved, 0, 64);
+        this.enPassantIdx = snap.enPassantIdx();
+        this.isWhiteTurn = snap.isWhiteTurn();
     }
 
-    public void reset(){
-        loadFromFen(FEN_BEGIN);
+    public long perft(int depth) {
+        if (depth == 0) return 1;
+
+        List<Move> moves = MoveGenerator.generateLegalMoves(this, MoveGenerator.Mode.OFFICIAL);
+        if (depth == 1) return moves.size();
+
+        long nodes = 0;
+        for (Move move : moves) {
+            simulateMove(move);
+            nodes += perft(depth - 1);
+            unsimulateMove();
+        }
+        return nodes;
+    }
+
+    public void perftDivide(int depth) {
+        List<Move> moves = MoveGenerator.generateLegalMoves(this, MoveGenerator.Mode.OFFICIAL);
+        long total = 0;
+
+        for (Move move : moves) {
+            simulateMove(move);
+            long nodes = perft(depth - 1);
+            unsimulateMove();
+
+            String promo = (move.moveType() == MoveType.PROMOTION || move.moveType() == MoveType.CAPTURE_AND_PROMOTION)
+                    ? "=" + move.pieceTypePromotion().name()
+                    : "";
+            System.out.println(idxToSquare(move.from()) + idxToSquare(move.to()) + promo + ": " + nodes);
+            total += nodes;
+        }
+
+        System.out.println("Total (depth " + depth + "): " + total);
+    }
+
+    private static String idxToSquare(int idx) {
+        int row = idx / 8;
+        int col = idx % 8;
+        return "" + (char) ('a' + col) + (8 - row);
     }
 
     public void loadFromFen(String fen) {
@@ -144,6 +270,8 @@ public class BoardState {
         hasMoved = new boolean[64];
         enPassantIdx = -1;
         isWhiteTurn = true;
+        outcome = null;
+        simStack.clear();
 
         String[] parts = fen.trim().split("\\s+");
 
@@ -196,7 +324,7 @@ public class BoardState {
             enPassantIdx = idx(row, col);
         }
 
-        generateLegalMoves();
+        legalMoves = generateLegalMoves();
     }
 
     private PieceType fenCharToPiece(char c) {
@@ -227,7 +355,7 @@ public class BoardState {
         List<Integer> availableMoves = new ArrayList<>();
 
         for (Move legalMove : legalMoves) {
-            if (legalMove.from() == from){
+            if (legalMove.from() == from) {
                 availableMoves.add(legalMove.to());
             }
         }
@@ -243,4 +371,6 @@ public class BoardState {
     public boolean isWhiteTurn() { return isWhiteTurn; }
 
     public int getEnPassantIdx() { return enPassantIdx; }
+
+    public Outcome getOutcome() { return outcome; }
 }

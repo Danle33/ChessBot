@@ -51,6 +51,8 @@ public class BoardPanel extends JPanel {
         MouseAdapter mouseHandler = new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
+                if (controller.getBoardState().getOutcome() != null)
+                    return;
                 if (!SwingUtilities.isLeftMouseButton(e)) return;
                 int idx = screenToBoardIndex(e.getX(), e.getY());
                 if (idx != -1 && board[idx] != null) {
@@ -72,6 +74,8 @@ public class BoardPanel extends JPanel {
 
             @Override
             public void mouseDragged(MouseEvent e) {
+                if (controller.getBoardState().getOutcome() != null)
+                    return;
                 if (draggedPiece == null) return;
                 dragX = e.getX();
                 dragY = e.getY();
@@ -80,6 +84,8 @@ public class BoardPanel extends JPanel {
 
             @Override
             public void mouseReleased(MouseEvent e) {
+                if (controller.getBoardState().getOutcome() != null)
+                    return;
                 if (draggedPiece == null) return;
 
                 int targetIdx = screenToBoardIndex(e.getX(), e.getY());

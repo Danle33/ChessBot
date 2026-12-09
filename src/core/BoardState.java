@@ -10,6 +10,8 @@ import static core.Utils.idx;
 
 public class BoardState {
 
+    private static final String FEN_BEGIN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
     private Controller controller;
     private BotEngine botEngine;
 
@@ -27,7 +29,7 @@ public class BoardState {
     }
 
     public void generateLegalMoves(){
-        legalMoves = MoveGenerator.generateLegalMoves(this, MoveGenerator.Mode.OFFICIAl);
+        legalMoves = MoveGenerator.generateLegalMoves(this, MoveGenerator.Mode.OFFICIAL);
     }
 
     // Checks and returns all moves that user wanted
@@ -134,35 +136,85 @@ public class BoardState {
     }
 
     public void reset(){
+        loadFromFen(FEN_BEGIN);
+    }
+
+    public void loadFromFen(String fen) {
         Arrays.fill(board, null);
-
-        board[idx(0, 0)] = PieceType.BLACK_ROOK;
-        board[idx(0, 1)] = PieceType.BLACK_KNIGHT;
-        board[idx(0, 2)] = PieceType.BLACK_BISHOP;
-        board[idx(0, 3)] = PieceType.BLACK_QUEEN;
-        board[idx(0, 4)] = PieceType.BLACK_KING;
-        board[idx(0, 5)] = PieceType.BLACK_BISHOP;
-        board[idx(0, 6)] = PieceType.BLACK_KNIGHT;
-        board[idx(0, 7)] = PieceType.BLACK_ROOK;
-        for (int col = 0; col < 8; col++) {
-            board[idx(1, col)] = PieceType.BLACK_PAWN;
-        }
-
-        for (int col = 0; col < 8; col++) {
-            board[idx(6, col)] = PieceType.WHITE_PAWN;
-        }
-        board[idx(7, 0)] = PieceType.WHITE_ROOK;
-        board[idx(7, 1)] = PieceType.WHITE_KNIGHT;
-        board[idx(7, 2)] = PieceType.WHITE_BISHOP;
-        board[idx(7, 3)] = PieceType.WHITE_QUEEN;
-        board[idx(7, 4)] = PieceType.WHITE_KING;
-        board[idx(7, 5)] = PieceType.WHITE_BISHOP;
-        board[idx(7, 6)] = PieceType.WHITE_KNIGHT;
-        board[idx(7, 7)] = PieceType.WHITE_ROOK;
-
-        isWhiteTurn = true;
         hasMoved = new boolean[64];
+        enPassantIdx = -1;
+        isWhiteTurn = true;
+
+        String[] parts = fen.trim().split("\\s+");
+
+        // 1. Piece placement
+        String[] ranks = parts[0].split("/");
+        for (int row = 0; row < 8; row++) {
+            int col = 0;
+            for (char c : ranks[row].toCharArray()) {
+                if (Character.isDigit(c)) {
+                    col += c - '0';
+                } else {
+                    int square = idx(row, col);
+                    board[square] = fenCharToPiece(c);
+                    hasMoved[square] = true; // Assume every piece in a custom FEN has already moved
+                    col++;
+                }
+            }
+        }
+
+        // 2. Active color
+        if (parts.length > 1) {
+            isWhiteTurn = parts[1].equals("w");
+        }
+
+        // 3. Castling rights (mark as unmoved only if allowed by FEN and on starting squares)
+        if (parts.length > 2) {
+            String castling = parts[2];
+            if (castling.contains("K") && board[idx(7, 4)] == PieceType.WHITE_KING && board[idx(7, 7)] == PieceType.WHITE_ROOK) {
+                hasMoved[idx(7, 4)] = false;
+                hasMoved[idx(7, 7)] = false;
+            }
+            if (castling.contains("Q") && board[idx(7, 4)] == PieceType.WHITE_KING && board[idx(7, 0)] == PieceType.WHITE_ROOK) {
+                hasMoved[idx(7, 4)] = false;
+                hasMoved[idx(7, 0)] = false;
+            }
+            if (castling.contains("k") && board[idx(0, 4)] == PieceType.BLACK_KING && board[idx(0, 7)] == PieceType.BLACK_ROOK) {
+                hasMoved[idx(0, 4)] = false;
+                hasMoved[idx(0, 7)] = false;
+            }
+            if (castling.contains("q") && board[idx(0, 4)] == PieceType.BLACK_KING && board[idx(0, 0)] == PieceType.BLACK_ROOK) {
+                hasMoved[idx(0, 4)] = false;
+                hasMoved[idx(0, 0)] = false;
+            }
+        }
+
+        // 4. En passant target square
+        if (parts.length > 3 && !parts[3].equals("-")) {
+            int col = Character.toLowerCase(parts[3].charAt(0)) - 'a';
+            int row = 8 - (parts[3].charAt(1) - '0');
+            enPassantIdx = idx(row, col);
+        }
+
         generateLegalMoves();
+    }
+
+    private PieceType fenCharToPiece(char c) {
+        return switch (c) {
+            case 'P' -> PieceType.WHITE_PAWN;
+            case 'N' -> PieceType.WHITE_KNIGHT;
+            case 'B' -> PieceType.WHITE_BISHOP;
+            case 'R' -> PieceType.WHITE_ROOK;
+            case 'Q' -> PieceType.WHITE_QUEEN;
+            case 'K' -> PieceType.WHITE_KING;
+            case 'p' -> PieceType.BLACK_PAWN;
+            case 'n' -> PieceType.BLACK_KNIGHT;
+            case 'b' -> PieceType.BLACK_BISHOP;
+            case 'r' -> PieceType.BLACK_ROOK;
+            case 'q' -> PieceType.BLACK_QUEEN;
+            case 'k' -> PieceType.BLACK_KING;
+            default -> throw new IllegalArgumentException("Unknown FEN character: " + c);
+        };
     }
 
     public PieceType[] getBoard() {

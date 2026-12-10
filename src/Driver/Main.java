@@ -1,8 +1,10 @@
 package Driver;
 
 import Driver.Controller;
+import core.Arena;
 import core.BoardState;
 import core.BotEngine;
+import core.Perft;
 import swingGUI.AssetStore;
 import swingGUI.ChessFrame;
 
@@ -31,6 +33,9 @@ public class Main {
 
             controller.reset();
         });
+
+        Perft.main(null);
+        Arena.main(null);
 
     }
 }

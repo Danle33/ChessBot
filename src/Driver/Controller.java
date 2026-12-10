@@ -44,7 +44,6 @@ public class Controller {
     public void reset(){
         boardState.reset();
         boardPanel.resetBoard();
-        botEngine.reset();
     }
 
     public void flip(){

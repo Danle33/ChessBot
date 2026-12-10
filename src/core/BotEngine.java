@@ -1,50 +1,42 @@
 package core;
 
 import Driver.Controller;
-
-import java.util.List;
-import java.util.Random;
+import core.bots.BotV1_Negamax_Material;
+import core.bots.BotV1_Negamax_Material;
+import core.bots.ChessBot;
 
 public class BotEngine {
-    private Controller controller;
+    private final Controller controller;
 
-    private final boolean white = false;
+    // null = human player, non-null = bot
+    private ChessBot whiteBot = new BotV1_Negamax_Material(2);
+    private ChessBot blackBot = new BotV1_Negamax_Material(3);
 
-    public BotEngine(Controller controller){
+    private int minMoveDelayMs = 400; // visual pacing when watching Bot vs Bot
+
+    public BotEngine(Controller controller) {
         this.controller = controller;
     }
 
-    public void reset(){
-        if (white) {
-            BoardState boardState = controller.getBoardState();
-            boardState.playMove(fetchMove(), false);
-        }
+    public boolean isBotTurn(boolean isWhiteTurn) {
+        return isWhiteTurn ? (whiteBot != null) : (blackBot != null);
     }
 
-    public Move fetchMove() {
-        BoardState boardState = controller.getBoardState();
-        List<Move> legalMoves = boardState.getLegalMoves();
-
-        if (legalMoves.isEmpty()) {
-            throw new RuntimeException("Bot does not have any moves to play");
-        }
-
-       return negamax(2, boardState, boardState.getBoard());
+    public boolean isBotVsBot() {
+        return whiteBot != null && blackBot != null;
     }
 
-    private double negamax(int depth, BoardState boardState, PieceType[] board){
-        if (depth == 0)
-            return Evaluator.evaluate(boardState, board);
-
-        List<Move> moves = MoveGenerator.generateLegalMoves(boardState, MoveGenerator.Mode.OFFICIAL);
-        double eval = Double.NEGATIVE_INFINITY;
-
-        for (Move move : moves){
-            boardState.simulateMove(move);
-            eval = Math.max(eval, -negamax(depth-1, boardState, board));
-            boardState.unsimulateMove();
+    public Move fetchMove(BoardState boardState) {
+        ChessBot currentBot = boardState.isWhiteTurn() ? whiteBot : blackBot;
+        if (currentBot == null) {
+            throw new IllegalStateException("No bot assigned for current turn");
         }
+        return currentBot.chooseMove(boardState);
     }
 
-    public boolean isWhite() { return white; }
+    public void setWhiteBot(ChessBot whiteBot) { this.whiteBot = whiteBot; }
+    public void setBlackBot(ChessBot blackBot) { this.blackBot = blackBot; }
+
+    public int getMinMoveDelayMs() { return minMoveDelayMs; }
+    public void setMinMoveDelayMs(int minMoveDelayMs) { this.minMoveDelayMs = minMoveDelayMs; }
 }

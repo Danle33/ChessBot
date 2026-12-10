@@ -7,11 +7,11 @@ public enum PieceType {
     WHITE_BISHOP(true, 330),
     WHITE_QUEEN(true, 900),
     WHITE_KING(true, 0),
-    BLACK_PAWN(false, 100),
-    BLACK_ROOK(false, 500),
-    BLACK_KNIGHT(false, 320),
-    BLACK_BISHOP(false, 330),
-    BLACK_QUEEN(false, 900),
+    BLACK_PAWN(false, -100),
+    BLACK_ROOK(false, -500),
+    BLACK_KNIGHT(false, -320),
+    BLACK_BISHOP(false, -330),
+    BLACK_QUEEN(false, -900),
     BLACK_KING(false, 0);
 
     private final boolean white;

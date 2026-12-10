@@ -25,12 +25,25 @@ public class BotEngine {
         BoardState boardState = controller.getBoardState();
         List<Move> legalMoves = boardState.getLegalMoves();
 
-        if (legalMoves == null || legalMoves.isEmpty()) {
+        if (legalMoves.isEmpty()) {
             throw new RuntimeException("Bot does not have any moves to play");
         }
 
-        Random rand = new Random();
-        return legalMoves.get(rand.nextInt(legalMoves.size()));
+       return negamax(2, boardState, boardState.getBoard());
+    }
+
+    private double negamax(int depth, BoardState boardState, PieceType[] board){
+        if (depth == 0)
+            return Evaluator.evaluate(boardState, board);
+
+        List<Move> moves = MoveGenerator.generateLegalMoves(boardState, MoveGenerator.Mode.OFFICIAL);
+        double eval = Double.NEGATIVE_INFINITY;
+
+        for (Move move : moves){
+            boardState.simulateMove(move);
+            eval = Math.max(eval, -negamax(depth-1, boardState, board));
+            boardState.unsimulateMove();
+        }
     }
 
     public boolean isWhite() { return white; }

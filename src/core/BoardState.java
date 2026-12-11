@@ -8,6 +8,10 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
+import java.util.HashMap;
+import java.util.Map;
+import static core.Utils.idx;
+
 public class BoardState {
 
     private Controller controller;
@@ -21,6 +25,8 @@ public class BoardState {
     private Outcome outcome = null;
     private boolean botThinking = false;
     private int halfmoveClock = 0;
+    private Map<String, Integer> positionCounts = new HashMap<>();
+    private List<Move> moveHistory = new ArrayList<>();
 
     private record SimSnapshot(
             PieceType[] board,
@@ -59,6 +65,10 @@ public class BoardState {
         this.halfmoveClock = halfmoveClock;
         this.outcome = null;
         this.simStack.clear();
+        this.moveHistory.clear();
+
+        this.positionCounts.clear();
+        recordCurrentPosition();
 
         this.legalMoves = generateLegalMoves();
         this.outcome = GameRules.evaluateOutcome(this, legalMoves);
@@ -127,6 +137,10 @@ public class BoardState {
             movePiece(rookIdxFrom, rookIdxTo);
         }
 
+        if (!simulation){
+            moveHistory.add(move);
+        }
+
         postMoveUpdate(simulation);
     }
 
@@ -144,6 +158,11 @@ public class BoardState {
         if (controller != null && controller.getBoardPanel() != null) {
             controller.getBoardPanel().fetchBoard();
         }
+
+        if (halfmoveClock == 0) {
+            positionCounts.clear();
+        }
+        recordCurrentPosition();
 
         outcome = GameRules.evaluateOutcome(this, legalMoves);
         if (outcome != null) {
@@ -170,6 +189,8 @@ public class BoardState {
         copy.outcome = this.outcome;
         copy.legalMoves = new ArrayList<>(this.legalMoves);
         copy.halfmoveClock = this.halfmoveClock;
+        copy.positionCounts = new HashMap<>(this.positionCounts);
+        copy.moveHistory = new ArrayList<>(moveHistory);
         return copy;
     }
 
@@ -255,10 +276,42 @@ public class BoardState {
         return availableMoves;
     }
 
+    private void recordCurrentPosition() {
+        String key = getPositionKey();
+        positionCounts.merge(key, 1, Integer::sum);
+    }
+
+    public int getCurrentPositionCount() {
+        return positionCounts.getOrDefault(getPositionKey(), 0);
+    }
+
+    private String getPositionKey() {
+        StringBuilder sb = new StringBuilder(72);
+
+        for (int i = 0; i < 64; i++) {
+            PieceType p = board[i];
+            sb.append(p == null ? '.' : (char) ('A' + p.ordinal()));
+        }
+
+        sb.append(isWhiteTurn ? 'w' : 'b');
+
+        sb.append(!hasMoved[idx(7, 4)] && !hasMoved[idx(7, 7)] ? 'K' : '-');
+        sb.append(!hasMoved[idx(7, 4)] && !hasMoved[idx(7, 0)] ? 'Q' : '-');
+        sb.append(!hasMoved[idx(0, 4)] && !hasMoved[idx(0, 7)] ? 'k' : '-');
+        sb.append(!hasMoved[idx(0, 4)] && !hasMoved[idx(0, 0)] ? 'q' : '-');
+
+        // 4. En passant polje
+        sb.append(enPassantIdx);
+
+        return sb.toString();
+    }
+
     public boolean[] getHasMoved() { return hasMoved; }
     public boolean isWhiteTurn() { return isWhiteTurn; }
     public void setWhiteTurn(boolean whiteTurn) { isWhiteTurn = whiteTurn; }
     public int getEnPassantIdx() { return enPassantIdx; }
     public Outcome getOutcome() { return outcome; }
     public int getHalfmoveClock() { return halfmoveClock; }
+
+    public List<Move> getMoveHistory() { return moveHistory; }
 }

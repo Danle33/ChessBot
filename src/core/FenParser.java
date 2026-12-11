@@ -4,7 +4,13 @@ import static core.Utils.idx;
 
 public class FenParser {
 
-    public static final String FEN_BEGIN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    public static String FEN_BEGIN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    public static final String FEN_OBSERVE_1 = "rn1qkb1r/pp3ppp/2p1bp2/8/3P4/5N2/PPP2PPP/R1BQKB1R w KQkq - 0 1";
+    private static final String FEN_OBSERVE_2 = "rnb1qrk1/1p1n1pp1/2p1p3/p2pP2p/2PP4/P2BBN2/2P2PPP/R2Q1RK1 w - - 0 1";
+
+    static {
+        FEN_BEGIN = FEN_OBSERVE_2;
+    }
 
     public static void load(BoardState boardState, String fen) {
         PieceType[] board = new PieceType[64];

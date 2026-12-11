@@ -34,8 +34,8 @@ public class Main {
             controller.reset();
         });
 
-        Perft.main(null);
-        Arena.main(null);
+        //Perft.main(null);
+        //Arena.main(null);
 
     }
 }

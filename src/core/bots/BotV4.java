@@ -1,24 +1,20 @@
 package core.bots;
 
-import core.BoardState;
-import core.GameRules;
-import core.Move;
-import core.MoveGenerator;
-import core.PieceType;
+import core.*;
 
 import java.util.List;
 
-public class BotV1_Negamax_Material implements ChessBot {
+public class BotV4 implements ChessBot {
 
     private final int depth;
 
-    public BotV1_Negamax_Material(int depth) {
+    public BotV4(int depth) {
         this.depth = depth;
     }
 
     @Override
     public String getName() {
-        return "BotV1_Negamax_Material(d=" + depth + ")";
+        return "BotV4_AllPST(d=" + depth + ")";
     }
 
     @Override
@@ -26,27 +22,32 @@ public class BotV1_Negamax_Material implements ChessBot {
         List<Move> legalMoves = boardState.getLegalMoves();
 
         if (legalMoves.isEmpty()) {
-            throw new RuntimeException("Bot + " + getName() + "does not have any moves to play");
+            throw new RuntimeException("Bot " + getName() + " does not have any moves to play");
         }
 
         Move bestMove = legalMoves.getFirst();
         double bestEval = Double.NEGATIVE_INFINITY;
+        double alpha = Double.NEGATIVE_INFINITY;
+        double beta = Double.POSITIVE_INFINITY;
 
         for (Move move : legalMoves) {
             boardState.simulateMove(move);
-            double currEval = -negamax(depth - 1, boardState);
+            double currEval = -negamax(depth - 1, boardState, -beta, -alpha);
             boardState.unsimulateMove();
 
             if (currEval > bestEval) {
                 bestEval = currEval;
                 bestMove = move;
             }
+            if (currEval > alpha) {
+                alpha = currEval;
+            }
         }
 
         return bestMove;
     }
 
-    private double negamax(int remainingDepth, BoardState boardState) {
+    private double negamax(int remainingDepth, BoardState boardState, double alpha, double beta) {
         if (remainingDepth == 0) {
             return evaluate(boardState);
         }
@@ -60,31 +61,46 @@ public class BotV1_Negamax_Material implements ChessBot {
             return 0.0; // stalemate
         }
 
-        if (boardState.getHalfmoveClock() >= 100) return 0.0;
+        if (boardState.getHalfmoveClock() >= 100) {
+            return 0.0;
+        }
 
         double bestEval = Double.NEGATIVE_INFINITY;
 
         for (Move move : moves) {
             boardState.simulateMove(move);
-            double eval = -negamax(remainingDepth - 1, boardState);
+            double eval = -negamax(remainingDepth - 1, boardState, -beta, -alpha);
             boardState.unsimulateMove();
 
             if (eval > bestEval) {
                 bestEval = eval;
+            }
+            if (eval > alpha) {
+                alpha = eval;
+            }
+            if (alpha >= beta) {
+                break;
             }
         }
 
         return bestEval;
     }
 
-    // Frozen V1 evaluation: pure material
     private double evaluate(BoardState boardState) {
-        double material = 0.0;
-        for (PieceType piece : boardState.getBoard()) {
-            if (piece != null) {
-                material += (double) piece.getBaseValue() / 100.0;
-            }
+        PieceType[] board = boardState.getBoard();
+        double score = 0.0;
+
+        for (int i = 0; i < 64; i++) {
+            PieceType piece = board[i];
+            if (piece == null) continue;
+
+            double pst = 0.0;
+            pst += PieceSquareTables.getValue(piece, i);
+
+            double base = piece.getBaseValue() / 100.0;
+            score += piece.isWhite() ? (base + pst) : (base - pst);
         }
-        return boardState.isWhiteTurn() ? material : -material;
+
+        return boardState.isWhiteTurn() ? score : -score;
     }
 }

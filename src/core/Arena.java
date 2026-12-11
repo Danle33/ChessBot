@@ -1,7 +1,6 @@
 package core;
 
-import core.bots.BotV1_Negamax_Material;
-import core.bots.ChessBot;
+import core.bots.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,12 +14,12 @@ import java.util.function.Supplier;
 
 public class Arena {
 
-    private static final int MAX_PLIES = 150;       // Draw cutoff if bots shuffle endlessly
-    private static final int RANDOM_OPENING_PLIES = 4; // 2 moves per side to diversify games
+    private static final int MAX_PLIES = 150;
+    private static final int EXTRA_RANDOM_PLIES = 2; // 0 = cisto otvaranje iz knjige; 2 = po 1 nasumican potez nakon knjige
 
     public static void playMatch(Supplier<ChessBot> botAFactory, Supplier<ChessBot> botBFactory, int totalGames) {
         int pairs = totalGames / 2;
-        int threads = Runtime.getRuntime().availableProcessors();
+        int threads = Math.max(1, Runtime.getRuntime().availableProcessors() - 2);
 
         String nameA = botAFactory.get().getName();
         String nameB = botBFactory.get().getName();
@@ -43,16 +42,15 @@ public class Arena {
         List<Future<?>> tasks = new ArrayList<>();
 
         for (int p = 0; p < pairs; p++) {
-            final long seed = 42L + p; // Deterministic seeds for reproducible benchmarks
+            final int pairIndex = p;
+            final long seed = 42L + p;
 
             tasks.add(pool.submit(() -> {
                 ChessBot botA = botAFactory.get();
                 ChessBot botB = botBFactory.get();
 
-                // Generate one random opening position for this pair
-                BoardState opening = createRandomOpening(seed);
+                BoardState opening = createBookOpening(pairIndex, seed);
 
-                // Play twice: swap colors so both bots get white and black from the same opening
                 for (int side = 0; side < 2; side++) {
                     boolean aIsWhite = (side == 0);
                     ChessBot white = aIsWhite ? botA : botB;
@@ -89,7 +87,7 @@ public class Arena {
                     }
 
                     int done = completed.incrementAndGet();
-                    if (done % 50 == 0 || done == pairs * 2) {
+                    if (done % 10 == 0 || done == pairs * 2) {
                         System.out.printf("Progress: %d / %d (Wins: %d, Losses: %d, Draws: %d)%n",
                                 done, pairs * 2, winsA.get(), winsB.get(), draws.get());
                     }
@@ -97,7 +95,6 @@ public class Arena {
             }));
         }
 
-        // Wait for all games to finish
         for (Future<?> task : tasks) {
             try {
                 task.get();
@@ -122,24 +119,34 @@ public class Arena {
         System.out.println("==================================================");
     }
 
-    private static BoardState createRandomOpening(long seed) {
-        Random rng = new Random(seed);
+    private static BoardState createBookOpening(int pairIndex, long seed) {
         BoardState bs = new BoardState();
         bs.loadFromFen(FenParser.FEN_BEGIN);
 
-        for (int i = 0; i < RANDOM_OPENING_PLIES; i++) {
-            List<Move> moves = bs.getLegalMoves();
-            if (moves.isEmpty()) break;
-            bs.playMove(moves.get(rng.nextInt(moves.size())), false);
+        OpeningBook.BookMove[] line = OpeningBook.ALL_OPENINGS.get(pairIndex % OpeningBook.ALL_OPENINGS.size());
+        for (OpeningBook.BookMove bm : line) {
+            Move legal = OpeningBook.convertToLegalMove(bm, bs);
+            if (legal == null) break;
+            bs.playMove(legal, false);
         }
+
+        if (EXTRA_RANDOM_PLIES > 0) {
+            Random rng = new Random(seed);
+            for (int i = 0; i < EXTRA_RANDOM_PLIES; i++) {
+                List<Move> moves = bs.getLegalMoves();
+                if (moves.isEmpty()) break;
+                bs.playMove(moves.get(rng.nextInt(moves.size())), false);
+            }
+        }
+
         return bs;
     }
 
     public static void main(String[] args) {
         playMatch(
-                () -> new BotV1_Negamax_Material(3),
-                () -> new BotV1_Negamax_Material(2),
-                1000
+                () -> new BotV6(4),
+                () -> new BotV1(3),
+                10
         );
     }
 }

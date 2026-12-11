@@ -42,6 +42,7 @@ public class Controller {
     }
 
     public void reset(){
+        botEngine.reset();
         boardState.reset();
         boardPanel.resetBoard();
     }

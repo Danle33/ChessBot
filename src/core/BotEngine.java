@@ -1,21 +1,23 @@
 package core;
 
 import Driver.Controller;
-import core.bots.BotV1_Negamax_Material;
-import core.bots.BotV1_Negamax_Material;
-import core.bots.ChessBot;
+import core.bots.*;
 
 public class BotEngine {
     private final Controller controller;
 
-    // null = human player, non-null = bot
-    private ChessBot whiteBot = new BotV1_Negamax_Material(2);
-    private ChessBot blackBot = new BotV1_Negamax_Material(3);
-
-    private int minMoveDelayMs = 400; // visual pacing when watching Bot vs Bot
+    // null = human, non-null = bot
+    private ChessBot whiteBot;
+    private ChessBot blackBot;
 
     public BotEngine(Controller controller) {
         this.controller = controller;
+        reset();
+    }
+
+    public void reset() {
+        whiteBot = null;
+        blackBot = new BotV6(4);
     }
 
     public boolean isBotTurn(boolean isWhiteTurn) {
@@ -36,7 +38,4 @@ public class BotEngine {
 
     public void setWhiteBot(ChessBot whiteBot) { this.whiteBot = whiteBot; }
     public void setBlackBot(ChessBot blackBot) { this.blackBot = blackBot; }
-
-    public int getMinMoveDelayMs() { return minMoveDelayMs; }
-    public void setMinMoveDelayMs(int minMoveDelayMs) { this.minMoveDelayMs = minMoveDelayMs; }
 }

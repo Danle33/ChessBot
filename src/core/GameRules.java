@@ -18,6 +18,9 @@ public class GameRules {
         if (legalMoves.isEmpty()) {
             return isKingInCheck(boardState) ? Outcome.CHECKMATE : Outcome.STALEMATE;
         }
+        if (boardState.getCurrentPositionCount() >= 3) {
+            return Outcome.THREEFOLD_REPETITION;
+        }
         if (boardState.getHalfmoveClock() >= 100) {
             return Outcome.FIFTY_MOVE_RULE;
         }

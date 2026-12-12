@@ -36,31 +36,74 @@ public class GameRules {
     }
 
     public static boolean isKingInCheck(BoardState boardState) {
-        PieceType[] board = boardState.getBoard();
-        boolean isWhiteTurn = boardState.isWhiteTurn();
-        PieceType targetKing = isWhiteTurn ? PieceType.WHITE_KING : PieceType.BLACK_KING;
+        int kingIdx = boardState.findKingIdx(true);
+        return isSquareAttacked(boardState.getBoardNoCopy(), kingIdx, !boardState.isWhiteTurn());
+    }
 
-        int kingIdx = -1;
-        for (int i = 0; i < 64; ++i) {
-            if (board[i] == targetKing) {
-                kingIdx = i;
-                break;
+    public static boolean isSquareAttacked(PieceType[] board, int squareIdx, boolean byWhite) {
+        int r = squareIdx / 8;
+        int c = squareIdx % 8;
+
+        // Pawns
+        PieceType enemyPawn = byWhite ? PieceType.WHITE_PAWN : PieceType.BLACK_PAWN;
+        int pawnRow = byWhite ? r + 1 : r - 1;
+        if (pawnRow >= 0 && pawnRow < 8) {
+            if (c > 0 && board[pawnRow * 8 + (c - 1)] == enemyPawn) return true;
+            if (c < 7 && board[pawnRow * 8 + (c + 1)] == enemyPawn) return true;
+        }
+
+        // Knights
+        PieceType enemyKnight = byWhite ? PieceType.WHITE_KNIGHT : PieceType.BLACK_KNIGHT;
+        int[][] knightOffsets = {{-2,-1},{-2,1},{-1,-2},{-1,2},{1,-2},{1,2},{2,-1},{2,1}};
+        for (int[] d : knightOffsets) {
+            int nr = r + d[0], nc = c + d[1];
+            if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && board[nr * 8 + nc] == enemyKnight) {
+                return true;
             }
         }
 
-        if (kingIdx == -1) {
-            throw new RuntimeException("Could not find king on the board");
+        // King
+        PieceType enemyKing = byWhite ? PieceType.WHITE_KING : PieceType.BLACK_KING;
+        for (int dr = -1; dr <= 1; dr++) {
+            for (int dc = -1; dc <= 1; dc++) {
+                if (dr == 0 && dc == 0) continue;
+                int nr = r + dr, nc = c + dc;
+                if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && board[nr * 8 + nc] == enemyKing) {
+                    return true;
+                }
+            }
         }
 
-        // Generate opponent's pseudo-legal attacks (even pinned pieces still give check)
-        boardState.setWhiteTurn(!isWhiteTurn);
-        List<Move> opponentAttacks = MoveGenerator.generateLegalMoves(boardState, MoveGenerator.Mode.KING_CHECK_SIMULATION);
-        boardState.setWhiteTurn(isWhiteTurn);
+        // Rooks and Queen (files)
+        PieceType enemyRook = byWhite ? PieceType.WHITE_ROOK : PieceType.BLACK_ROOK;
+        PieceType enemyQueen = byWhite ? PieceType.WHITE_QUEEN : PieceType.BLACK_QUEEN;
+        int[][] straightDirs = {{-1,0},{1,0},{0,-1},{0,1}};
+        for (int[] d : straightDirs) {
+            int nr = r + d[0], nc = c + d[1];
+            while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                PieceType p = board[nr * 8 + nc];
+                if (p != null) {
+                    if (p == enemyRook || p == enemyQueen) return true;
+                    break;
+                }
+                nr += d[0];
+                nc += d[1];
+            }
+        }
 
-        for (Move move : opponentAttacks) {
-            if ((move.moveType() == MoveType.CAPTURE || move.moveType() == MoveType.CAPTURE_AND_PROMOTION)
-                    && move.to() == kingIdx) {
-                return true;
+        // Bishops and Queen (diagonals)
+        PieceType enemyBishop = byWhite ? PieceType.WHITE_BISHOP : PieceType.BLACK_BISHOP;
+        int[][] diagDirs = {{-1,-1},{-1,1},{1,-1},{1,1}};
+        for (int[] d : diagDirs) {
+            int nr = r + d[0], nc = c + d[1];
+            while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                PieceType p = board[nr * 8 + nc];
+                if (p != null) {
+                    if (p == enemyBishop || p == enemyQueen) return true;
+                    break;
+                }
+                nr += d[0];
+                nc += d[1];
             }
         }
 

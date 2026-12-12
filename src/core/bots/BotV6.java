@@ -59,7 +59,6 @@ public class BotV6 implements ChessBot {
             }
         }
 
-        // TODO: see why bot doesnt take on d5
         return bestMove;
     }
 
@@ -138,7 +137,7 @@ public class BotV6 implements ChessBot {
         return score;
     }
 
-    private double evaluate(BoardState boardState) {
+    public double evaluate(BoardState boardState) {
         PieceType[] board = boardState.getBoard();
         double score = 0.0;
 

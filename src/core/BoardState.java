@@ -38,8 +38,9 @@ public class BoardState {
 
     private final Deque<SimSnapshot> simStack = new ArrayDeque<>();
 
-    // Headless constructor for standalone perft / engine tests
     public BoardState() {}
+
+    public BoardState(String fen){ loadFromFen(fen); }
 
     public BoardState(Controller controller) {
         this.controller = controller;
@@ -260,9 +261,9 @@ public class BoardState {
     }
 
     public boolean terminalPosition() { return outcome != null; }
-    public boolean kingInCheck() { return GameRules.isKingInCheck(this); }
 
     public PieceType[] getBoard() { return board.clone(); }
+    public PieceType[] getBoardNoCopy() { return board; }
     public void setBoard(PieceType[] board) { this.board = board.clone(); }
     public List<Move> getLegalMoves() { return legalMoves; }
 
@@ -300,10 +301,29 @@ public class BoardState {
         sb.append(!hasMoved[idx(0, 4)] && !hasMoved[idx(0, 7)] ? 'k' : '-');
         sb.append(!hasMoved[idx(0, 4)] && !hasMoved[idx(0, 0)] ? 'q' : '-');
 
-        // 4. En passant polje
         sb.append(enPassantIdx);
 
         return sb.toString();
+    }
+
+    public int findKingIdx(boolean currentPlayer) {
+        PieceType targetKing = isWhiteTurn ? PieceType.WHITE_KING : PieceType.BLACK_KING;
+        if (!currentPlayer)
+            targetKing = isWhiteTurn ? PieceType.BLACK_KING : PieceType.WHITE_KING;
+
+        int kingIdx = -1;
+        for (int i = 0; i < 64; ++i) {
+            if (board[i] == targetKing) {
+                kingIdx = i;
+                break;
+            }
+        }
+
+        if (kingIdx == -1) {
+            throw new RuntimeException("Could not find king on the board");
+        }
+
+        return kingIdx;
     }
 
     public boolean[] getHasMoved() { return hasMoved; }

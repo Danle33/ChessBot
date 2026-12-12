@@ -87,7 +87,7 @@ public class Arena {
                     }
 
                     int done = completed.incrementAndGet();
-                    if (done % 10 == 0 || done == pairs * 2) {
+                    if (done % 5 == 0 || done == pairs * 2) {
                         System.out.printf("Progress: %d / %d (Wins: %d, Losses: %d, Draws: %d)%n",
                                 done, pairs * 2, winsA.get(), winsB.get(), draws.get());
                     }
@@ -140,13 +140,5 @@ public class Arena {
         }
 
         return bs;
-    }
-
-    public static void main(String[] args) {
-        playMatch(
-                () -> new BotV6(4),
-                () -> new BotV1(3),
-                10
-        );
     }
 }

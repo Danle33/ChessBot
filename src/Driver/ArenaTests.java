@@ -1,6 +1,7 @@
 package Driver;
 
 import core.Arena;
+import core.FenParser;
 import core.bots.*;
 
 public class ArenaTests {
@@ -36,11 +37,18 @@ public class ArenaTests {
     }
 
     static void main() {
-        Arena.playMatch(
-                () -> new BotV7(5),
-                () -> new BotV6(4),
-                50
+        Arena.playEndgameMatch(
+                () -> new BotV8(4),
+                () -> new BotV7(4),
+                FenParser.ENDGAME_FENS
         );
+
+        Arena.playEndgameMatch(
+                () -> new BotV8(5),
+                () -> new BotV7(5),
+                FenParser.ENDGAME_FENS
+        );
+
 
     }
 }

@@ -143,7 +143,7 @@ public class BoardPanel extends JPanel {
                         board = boardState.getBoard(); // retrieve an official board state
                     }
                 } else if (draggedIdx != -1) {
-                    // Pusteno van table ili vraceno na isto polje: nije odigran novi potez
+                    // Out of bounds or the same square, not a valid move
                     board[draggedIdx] = draggedPiece;
                 }
 

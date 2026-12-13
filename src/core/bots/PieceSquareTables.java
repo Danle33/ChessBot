@@ -72,6 +72,28 @@ public final class PieceSquareTables {
             0.20,  0.30,  0.10, -0.10,  0.00,  0.10,  0.30,  0.20
     };
 
+    public static final double[] KING_ENDGAME_PST = {
+            -0.50, -0.40, -0.30, -0.20, -0.20, -0.30, -0.40, -0.50,
+            -0.30, -0.20, -0.10,  0.00,  0.00, -0.10, -0.20, -0.30,
+            -0.30, -0.10,  0.20,  0.30,  0.30,  0.20, -0.10, -0.30,
+            -0.30, -0.10,  0.30,  0.40,  0.40,  0.30, -0.10, -0.30,
+            -0.30, -0.10,  0.30,  0.40,  0.40,  0.30, -0.10, -0.30,
+            -0.30, -0.10,  0.20,  0.30,  0.30,  0.20, -0.10, -0.30,
+            -0.30, -0.30,  0.00,  0.00,  0.00,  0.00, -0.30, -0.30,
+            -0.50, -0.30, -0.30, -0.30, -0.30, -0.30, -0.30, -0.50
+    };
+
+    public static final double[] OPPONENT_KING_ENDGAME = {
+            0.50, 0.40, 0.30, 0.25, 0.25, 0.30, 0.40, 0.50,
+            0.40, 0.30, 0.10, 0.05, 0.05, 0.10, 0.30, 0.40,
+            0.30, 0.10, 0.00, -0.30, -0.30, 0.00, 0.10, 0.30,
+            0.25, 0.05, -0.30, -0.50, -0.50, -0.30, 0.05, 0.25,
+            0.25, 0.05, -0.30, -0.50, -0.50, -0.30, 0.05, 0.25,
+            0.30, 0.10, 0.00, -0.30, -0.30, 0.00, 0.10, 0.30,
+            0.40, 0.30, 0.10, 0.05, 0.05, 0.10, 0.30, 0.40,
+            0.50, 0.40, 0.30, 0.25, 0.25, 0.30, 0.40, 0.50
+    };
+
     public static double getValue(PieceType piece, int index) {
         if (piece == null) {
             return 0.0;
@@ -88,5 +110,10 @@ public final class PieceSquareTables {
             case WHITE_QUEEN, BLACK_QUEEN -> QUEEN_PST[pstIdx];
             case WHITE_KING, BLACK_KING -> KING_PST[pstIdx];
         };
+    }
+
+    public static double getValueKingEndgame(boolean isWhite, int index) {
+        int pstIdx = isWhite ? index : (63 - index);
+        return KING_ENDGAME_PST[pstIdx];
     }
 }

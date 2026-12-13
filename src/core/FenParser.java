@@ -1,5 +1,7 @@
 package core;
 
+import java.util.List;
+
 import static core.Utils.idx;
 
 public class FenParser {
@@ -9,8 +11,50 @@ public class FenParser {
     private static final String FEN_OBSERVE_2 = "rnb1qrk1/1p1n1pp1/2p1p3/p2pP2p/2PP4/P2BBN2/2P2PPP/R2Q1RK1 w - - 0 1";
     private static final String FEN_OBSERVE_3 = "1k5r/p2r1ppp/Rnpbp3/3n1qB1/2BP4/1QP2N2/1P3PPP/5RK1 w - - 0 1";
 
+    private static final String FEN_ENDGAME_KQ_VS_K = "8/4k3/8/3K4/8/5Q2/8/8 w - - 0 1";
+    private static final String FEN_ENDGAME_KR_VS_K = "8/8/4k3/8/4K3/8/8/R7 w - - 0 1";
+    private static final String FEN_MATE_IN_2_BACK_RANK = "2r3k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1";
+    private static final String FEN_SMOTHERED_MATE = "5r1k/6pp/7N/8/8/1Q6/5PPP/6K1 w - - 0 1";
+    private static final String FEN_PAWN_RACE = "7k/8/8/P7/7p/8/8/K7 w - - 0 1";
+    private static final String FEN_PAWN_BREAKTHROUGH = "6k1/ppp5/8/PPP5/8/8/8/6K1 w - - 0 1";
+    private static final String FEN_STALEMATE_TRAP = "7k/8/5KP1/8/8/8/8/8 w - - 0 1";
+    private static final String FEN_POISONED_PAWN_DEFENSE = "6k1/5ppp/8/8/8/8/qP3PPP/4R1K1 b - - 0 1";
+
+    public static final List<String> ENDGAME_FENS = List.of(
+            // K+Q vs K (6)
+            "8/8/4k3/8/8/2K5/8/Q7 w - - 0 1",
+            "8/3k4/8/8/5K2/8/1Q6/8 w - - 0 1",
+            "8/8/8/3k4/8/6K1/8/6Q1 w - - 0 1",
+            "8/8/2k5/8/4K3/8/5Q2/8 w - - 0 1",
+            "8/5k2/8/8/2K5/8/8/3Q4 w - - 0 1",
+            "8/8/8/4k3/8/2K4Q/8/8 w - - 0 1",
+
+            // K+R vs K (8) - najvazniji test za mop-up
+            "8/8/4k3/8/4K3/8/8/R7 w - - 0 1",
+            "8/3k4/8/8/5K2/8/8/7R w - - 0 1",
+            "8/8/8/3k4/8/6K1/1R6/8 w - - 0 1",
+            "8/8/2k5/8/8/4K3/6R1/8 w - - 0 1",
+            "8/5k2/8/8/2K5/8/3R4/8 w - - 0 1",
+            "8/8/8/4k3/8/1K6/8/2R5 w - - 0 1",
+            "8/8/5k2/8/2K5/8/8/R7 w - - 0 1",
+            "3k4/8/8/4K3/8/8/8/6R1 w - - 0 1",
+
+            // K+R+R vs K (2)
+            "8/8/4k3/8/8/4K3/8/R6R w - - 0 1",
+            "8/3k4/8/8/5K2/8/1R4R1/8 w - - 0 1",
+
+            // K+B+B vs K (2) - tezi test
+            "8/8/4k3/8/4K3/8/2B2B2/8 w - - 0 1",
+            "8/3k4/8/8/5K2/8/8/2B2B2 w - - 0 1",
+
+            // K+R+B vs K (2)
+            "8/8/3k4/8/5K2/8/1R6/5B2 w - - 0 1",
+            "8/5k2/8/8/2K5/8/6R1/2B5 w - - 0 1"
+    );
+
+
     static {
-        FEN_BEGIN = FEN_OBSERVE_3;
+        //FEN_BEGIN = FEN_BEGIN;
     }
 
     public static void load(BoardState boardState, String fen) {

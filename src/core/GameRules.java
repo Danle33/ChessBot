@@ -24,15 +24,24 @@ public class GameRules {
         if (boardState.getHalfmoveClock() >= 100) {
             return Outcome.FIFTY_MOVE_RULE;
         }
+        if (insufficientMaterial(boardState.getBoardNoCopy())){
+            return Outcome.INSUFFICIENT_MATERIAL;
+        }
         return null;
     }
 
-    public static boolean isCheckmate(BoardState boardState, List<Move> legalMoves) {
-        return legalMoves.isEmpty() && isKingInCheck(boardState);
-    }
+    public static boolean insufficientMaterial(PieceType[] board){
+        double material = 0.0;
+        for (PieceType piece : board){
+            if (piece == null) continue;
+            material += Math.abs(piece.getBaseValue());
+        }
 
-    public static boolean isStalemate(BoardState boardState, List<Move> legalMoves) {
-        return legalMoves.isEmpty() && !isKingInCheck(boardState);
+        if (material < 1.0) return true;
+
+        return false;
+
+        // TODO: handle other insufficient material situations
     }
 
     public static boolean isKingInCheck(BoardState boardState) {

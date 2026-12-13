@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 public class Arena {
 
     private static final int MAX_PLIES = 150;
-    private static final int EXTRA_RANDOM_PLIES = 2; // 0 = cisto otvaranje iz knjige; 2 = po 1 nasumican potez nakon knjige
+    private static final int EXTRA_RANDOM_PLIES = 2;
 
     public static void playMatch(Supplier<ChessBot> botAFactory, Supplier<ChessBot> botBFactory, int totalGames) {
         int pairs = totalGames / 2;
@@ -117,6 +117,60 @@ public class Arena {
                 nameA, wA, wB, d, scorePctA);
         System.out.printf("Avg move time: %s = %.2f ms | %s = %.2f ms%n", nameA, avgMsA, nameB, avgMsB);
         System.out.println("==================================================");
+    }
+
+    public static void playEndgameMatch(
+            Supplier<ChessBot> botAFactory,
+            Supplier<ChessBot> botBFactory,
+            List<String> fens
+    ) {
+        int pairs = fens.size() / 2;
+
+        String nameA = botAFactory.get().getName();
+        String nameB = botBFactory.get().getName();
+
+        System.out.printf("Starting match: %s vs %s (%d games)...%n",
+                nameA, nameB, pairs * 2);
+        int winsA = 0, winsB = 0, draws = 0;
+        int totalPliesToMateA = 0, totalPliesToMateB = 0;
+
+        for (String fen : fens) {
+            for (int side = 0; side < 2; side++) {
+                boolean aAttacks = (side == 0);
+                ChessBot white = aAttacks ? botAFactory.get() : botBFactory.get();
+                ChessBot black = aAttacks ? botBFactory.get() : botAFactory.get();
+
+                BoardState bs = new BoardState();
+                bs.loadFromFen(fen);
+
+                int plies = 0;
+                while (!bs.terminalPosition() && plies < 100) {
+                    ChessBot current = bs.isWhiteTurn() ? white : black;
+                    bs.playMove(current.chooseMove(bs), false);
+                    plies++;
+                }
+
+                if (bs.getOutcome() == GameRules.Outcome.CHECKMATE && !bs.isWhiteTurn()) {
+                    // white (attacked) mated
+                    if (aAttacks) {
+                        winsA++;
+                        totalPliesToMateA += plies;
+                    } else {
+                        winsB++;
+                        totalPliesToMateB += plies;
+                    }
+                } else {
+                    draws++;
+                }
+            }
+        }
+
+        int total = fens.size();
+        System.out.printf("BotA mated: %d / %d (avg %.1f plies)%n",
+                winsA, total, winsA > 0 ? (double) totalPliesToMateA / winsA : 0.0);
+        System.out.printf("BotB mated: %d / %d (avg %.1f plies)%n",
+                winsB, total, winsB > 0 ? (double) totalPliesToMateB / winsB : 0.0);
+        System.out.printf("Failed conversions (draws/stalemates): %d%n", draws);
     }
 
     private static BoardState createBookOpening(int pairIndex, long seed) {

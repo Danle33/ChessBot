@@ -37,16 +37,10 @@ public class ArenaTests {
     }
 
     static void main() {
-        Arena.playEndgameMatch(
+        Arena.playMatch(
+                () -> new BotV9(4),
                 () -> new BotV8(4),
-                () -> new BotV7(4),
-                FenParser.ENDGAME_FENS
-        );
-
-        Arena.playEndgameMatch(
-                () -> new BotV8(5),
-                () -> new BotV7(5),
-                FenParser.ENDGAME_FENS
+                200
         );
 
 

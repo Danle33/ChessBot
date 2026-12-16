@@ -11,6 +11,8 @@ public class MoveGenerator {
         NOISY_ONLY
     }
 
+    private MoveGenerator() {};
+
     public static List<Move> generateLegalMoves(BoardState boardState, Mode mode) {
         List<Move> legalMoves = new ArrayList<>();
 

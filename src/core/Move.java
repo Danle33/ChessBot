@@ -40,4 +40,13 @@ public class Move {
     public String toString() {
         return "(" + Integer.toString(from) + ", " + Integer.toString(to) + ")";
     }
+
+    @Override
+    public boolean equals(Object obj) {
+        Move other = (Move) obj;
+        return from == other.from
+                && to == other.to
+                && moveType == other.moveType
+                && pieceTypePromotion == other.pieceTypePromotion;
+    }
 }

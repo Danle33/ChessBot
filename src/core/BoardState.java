@@ -286,7 +286,7 @@ public class BoardState {
         return positionCounts.getOrDefault(getPositionKey(), 0);
     }
 
-    private String getPositionKey() {
+    public String getPositionKey() {
         StringBuilder sb = new StringBuilder(72);
 
         for (int i = 0; i < 64; i++) {
@@ -332,6 +332,5 @@ public class BoardState {
     public int getEnPassantIdx() { return enPassantIdx; }
     public Outcome getOutcome() { return outcome; }
     public int getHalfmoveClock() { return halfmoveClock; }
-
     public List<Move> getMoveHistory() { return moveHistory; }
 }

@@ -13,4 +13,6 @@ public class Utils {
     public static boolean inBoardBounds(int x){
         return betweenInclusive(0, x, 63);
     }
+
+    private Utils() {};
 }

@@ -7,10 +7,10 @@ import javax.swing.*;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
-import java.util.List;
-
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+
 import static core.Utils.idx;
 
 public class BoardState {
@@ -29,13 +29,12 @@ public class BoardState {
     private boolean botThinking = false;
 
     private int halfmoveClock = 0;
-    //private Map<String, Integer> positionCountsString = new HashMap<>();
     private Map<Long, Integer> positionCountsZobrist = new HashMap<>();
     private List<Move> moveHistory = new ArrayList<>();
     private long currentPositionKey;
 
-    private long initialWhiteNanos = 3L * 60 * 1_000_000_000L;
-    private long initialBlackNanos = 2L * 60 * 1_000_000_000L;
+    private final long initialWhiteNanos = 3L * 60 * 1_000_000_000L;
+    private final long initialBlackNanos = 2L * 60 * 1_000_000_000L;
 
     private long whiteNanos = initialWhiteNanos;
     private long blackNanos = initialBlackNanos;
@@ -58,6 +57,7 @@ public class BoardState {
     private final Deque<SimSnapshot> simStack = new ArrayDeque<>();
 
     public BoardState() {}
+
     public BoardState(Controller controller) {
         this.controller = controller;
         this.botEngine = controller.getBotEngine();
@@ -94,7 +94,6 @@ public class BoardState {
         this.simStack.clear();
         this.moveHistory.clear();
 
-        //this.positionCountsString.clear();
         this.positionCountsZobrist.clear();
         this.currentPositionKey = getPositionKeyZobrist();
         recordCurrentPosition();
@@ -153,14 +152,12 @@ public class BoardState {
             int opponentPawnIdx = enPassantIdx + (board[move.from()].isWhite() ? 8 : -8);
             board[opponentPawnIdx] = null;
 
-            // hash the opponent pawn
             currentPositionKey ^= Zobrist.getPieceKey((isWhiteTurn ? PieceType.BLACK_PAWN : PieceType.WHITE_PAWN), opponentPawnIdx);
         }
 
         // Pawn 2 squares
         if (move.moveType() == MoveType.PAWN_2_SQUARES) {
             enPassantIdx = move.from() + (board[move.from()].isWhite() ? -8 : 8);
-
             currentPositionKey ^= Zobrist.EN_PASSANT_FILE_KEY[enPassantIdx % 8];
         } else {
             enPassantIdx = -1;
@@ -251,7 +248,6 @@ public class BoardState {
         }
 
         if (halfmoveClock == 0) {
-            //positionCountsString.clear();
             positionCountsZobrist.clear();
         }
 
@@ -271,7 +267,7 @@ public class BoardState {
         return botThinking;
     }
 
-    // isolated copy for background search (no UI / controller references)
+    // isolated copy for background search to avoid race conditions with live board
     public BoardState copyForSearch() {
         BoardState copy = new BoardState();
         copy.board = this.board.clone();
@@ -281,10 +277,15 @@ public class BoardState {
         copy.outcome = this.outcome;
         copy.legalMoves = new ArrayList<>(this.legalMoves);
         copy.halfmoveClock = this.halfmoveClock;
-        //copy.positionCountsString = new HashMap<>(this.positionCountsString);
         copy.positionCountsZobrist = new HashMap<>(this.positionCountsZobrist);
-        copy.moveHistory = new ArrayList<>(moveHistory);
+        copy.moveHistory = new ArrayList<>(this.moveHistory);
         copy.currentPositionKey = this.currentPositionKey;
+
+        copy.whiteNanos = this.whiteNanos;
+        copy.blackNanos = this.blackNanos;
+        copy.whiteIncrementNanos = this.whiteIncrementNanos;
+        copy.blackIncrementNanos = this.blackIncrementNanos;
+
         return copy;
     }
 
@@ -306,7 +307,7 @@ public class BoardState {
                 try {
                     Move bestMove = get();
                     if (bestMove != null && !terminalPosition()) {
-                            playMove(bestMove, false);
+                        playMove(bestMove, false);
                     }
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -356,7 +357,9 @@ public class BoardState {
         return botEngine != null && botEngine.isBotTurn(isWhiteTurn);
     }
 
-    public boolean terminalPosition() { return outcome != null; }
+    public boolean terminalPosition() {
+        return outcome != null;
+    }
 
     public List<Integer> getAvailableMoves(int from) {
         List<Integer> availableMoves = new ArrayList<>();
@@ -377,7 +380,6 @@ public class BoardState {
     }
 
     public int getCurrentPositionCount() {
-        //return positionCountsString.getOrDefault(getPositionKeyString(), 0);
         return positionCountsZobrist.getOrDefault(currentPositionKey, 0);
     }
 
@@ -401,7 +403,7 @@ public class BoardState {
         return sb.toString();
     }
 
-    public long getPositionKeyZobrist(){
+    public long getPositionKeyZobrist() {
         return Zobrist.getPositionKey(this);
     }
 
@@ -423,6 +425,43 @@ public class BoardState {
         }
 
         return kingIdx;
+    }
+
+    // --- Clock & Time Control ---
+
+    public void setTimeControl(int whiteSecs, int whiteIncSecs, int blackSecs, int blackIncSecs) {
+        this.whiteNanos = whiteSecs * 1_000_000_000L;
+        this.whiteIncrementNanos = whiteIncSecs * 1_000_000_000L;
+        this.blackNanos = blackSecs * 1_000_000_000L;
+        this.blackIncrementNanos = blackIncSecs * 1_000_000_000L;
+        this.lastTickNanos = -1L;
+    }
+
+    public boolean consumeTimeAndCheckFlag(boolean whiteTurn, long elapsedNanos) {
+        if (whiteTurn) {
+            whiteNanos -= elapsedNanos;
+            if (whiteNanos <= 0) {
+                whiteNanos = 0;
+                outcome = Outcome.TIMEOUT;
+                return true;
+            }
+        } else {
+            blackNanos -= elapsedNanos;
+            if (blackNanos <= 0) {
+                blackNanos = 0;
+                outcome = Outcome.TIMEOUT;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void addIncrement(boolean whiteTurn) {
+        if (whiteTurn) {
+            whiteNanos += whiteIncrementNanos;
+        } else {
+            blackNanos += blackIncrementNanos;
+        }
     }
 
     private void tickClock() {
@@ -453,14 +492,14 @@ public class BoardState {
     }
 
     private void applyMoveClock() {
+        if (lastTickNanos == -1L) return;
+
         long now = System.nanoTime();
-        if (lastTickNanos != -1L) {
-            long elapsed = now - lastTickNanos;
-            if (isWhiteTurn) {
-                whiteNanos = Math.max(0, whiteNanos - elapsed) + whiteIncrementNanos;
-            } else {
-                blackNanos = Math.max(0, blackNanos - elapsed) + blackIncrementNanos;
-            }
+        long elapsed = now - lastTickNanos;
+        if (isWhiteTurn) {
+            whiteNanos = Math.max(0, whiteNanos - elapsed) + whiteIncrementNanos;
+        } else {
+            blackNanos = Math.max(0, blackNanos - elapsed) + blackIncrementNanos;
         }
         lastTickNanos = now;
         notifyClockUpdate();
@@ -478,6 +517,8 @@ public class BoardState {
         }
     }
 
+    // --- Getters & Setters ---
+
     public PieceType[] getBoard() { return board.clone(); }
     public PieceType[] getBoardNoCopy() { return board; }
     public void setBoard(PieceType[] board) { this.board = board.clone(); }
@@ -491,35 +532,12 @@ public class BoardState {
     public List<Move> getMoveHistory() { return moveHistory; }
     public long getCurrentPositionKey() { return currentPositionKey; }
 
-    public long getWhiteNanos() {
-        return whiteNanos;
-    }
-
-    public void setWhiteNanos(long whiteNanos) {
-        this.whiteNanos = whiteNanos;
-    }
-
-    public long getBlackNanos() {
-        return blackNanos;
-    }
-
-    public void setBlackNanos(long blackNanos) {
-        this.blackNanos = blackNanos;
-    }
-
-    public long getWhiteIncrementNanos() {
-        return whiteIncrementNanos;
-    }
-
-    public void setWhiteIncrementNanos(long whiteIncrementNanos) {
-        this.whiteIncrementNanos = whiteIncrementNanos;
-    }
-
-    public long getBlackIncrementNanos() {
-        return blackIncrementNanos;
-    }
-
-    public void setBlackIncrementNanos(long blackIncrementNanos) {
-        this.blackIncrementNanos = blackIncrementNanos;
-    }
+    public long getWhiteNanos() { return whiteNanos; }
+    public void setWhiteNanos(long whiteNanos) { this.whiteNanos = whiteNanos; }
+    public long getBlackNanos() { return blackNanos; }
+    public void setBlackNanos(long blackNanos) { this.blackNanos = blackNanos; }
+    public long getWhiteIncrementNanos() { return whiteIncrementNanos; }
+    public void setWhiteIncrementNanos(long whiteIncrementNanos) { this.whiteIncrementNanos = whiteIncrementNanos; }
+    public long getBlackIncrementNanos() { return blackIncrementNanos; }
+    public void setBlackIncrementNanos(long blackIncrementNanos) { this.blackIncrementNanos = blackIncrementNanos; }
 }

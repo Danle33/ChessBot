@@ -18,24 +18,43 @@ public class Arena {
     private static final int EXTRA_RANDOM_PLIES = 2;
 
     public static void playMatch(Supplier<ChessBot> botAFactory, Supplier<ChessBot> botBFactory, int totalGames) {
+        playMatch(botAFactory, botBFactory, totalGames, 300, 0, 300, 0);
+    }
+
+    public static void playMatch(
+            Supplier<ChessBot> botAFactory,
+            Supplier<ChessBot> botBFactory,
+            int totalGames,
+            int whiteSecs,
+            int whiteIncrement,
+            int blackSecs,
+            int blackIncrement
+    ) {
         int pairs = totalGames / 2;
-        int threads = Math.max(1, Runtime.getRuntime().availableProcessors() - 2);
+        int threads = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
 
         String nameA = botAFactory.get().getName();
         String nameB = botBFactory.get().getName();
 
-        System.out.printf("Starting match: %s vs %s (%d games on %d threads)...%n",
-                nameA, nameB, pairs * 2, threads);
+        System.out.printf("Starting match: %s vs %s (%d games, W: %ds+%ds ; B: %ds+%ds, %d threads)...%n",
+                nameA, nameB, pairs * 2, whiteSecs, whiteIncrement, blackSecs, blackIncrement, threads);
 
         AtomicInteger winsA = new AtomicInteger();
         AtomicInteger winsB = new AtomicInteger();
         AtomicInteger draws = new AtomicInteger();
+        AtomicInteger flagsA = new AtomicInteger();
+        AtomicInteger flagsB = new AtomicInteger();
         AtomicInteger completed = new AtomicInteger();
 
         AtomicLong totalTimeA = new AtomicLong();
         AtomicLong totalTimeB = new AtomicLong();
         AtomicInteger movesA = new AtomicInteger();
         AtomicInteger movesB = new AtomicInteger();
+
+        AtomicLong depthSumA = new AtomicLong();
+        AtomicInteger depthCountA = new AtomicInteger();
+        AtomicLong depthSumB = new AtomicLong();
+        AtomicInteger depthCountB = new AtomicInteger();
 
         long matchStart = System.currentTimeMillis();
         ExecutorService pool = Executors.newFixedThreadPool(threads);
@@ -57,10 +76,15 @@ public class Arena {
                     ChessBot black = aIsWhite ? botB : botA;
 
                     BoardState bs = opening.copyForSearch();
+                    bs.setTimeControl(whiteSecs, whiteIncrement, blackSecs, blackIncrement);
+
                     int plies = 0;
+                    boolean timedOut = false;
+                    boolean whiteFlagged = false;
 
                     while (!bs.terminalPosition() && plies < MAX_PLIES) {
-                        ChessBot current = bs.isWhiteTurn() ? white : black;
+                        boolean whiteTurn = bs.isWhiteTurn();
+                        ChessBot current = whiteTurn ? white : black;
 
                         long t0 = System.nanoTime();
                         Move move = current.chooseMove(bs);
@@ -74,11 +98,27 @@ public class Arena {
                             movesB.incrementAndGet();
                         }
 
+                        if (bs.consumeTimeAndCheckFlag(whiteTurn, elapsed)) {
+                            timedOut = true;
+                            whiteFlagged = whiteTurn;
+                            break;
+                        }
+
                         bs.playMove(move, false);
+                        bs.addIncrement(whiteTurn);
                         plies++;
                     }
 
-                    if (bs.getOutcome() == GameRules.Outcome.CHECKMATE) {
+                    if (timedOut) {
+                        boolean whiteWon = !whiteFlagged;
+                        if (whiteWon == aIsWhite) {
+                            winsA.incrementAndGet();
+                            flagsB.incrementAndGet();
+                        } else {
+                            winsB.incrementAndGet();
+                            flagsA.incrementAndGet();
+                        }
+                    } else if (bs.getOutcome() == GameRules.Outcome.CHECKMATE) {
                         boolean whiteWon = !bs.isWhiteTurn();
                         if (whiteWon == aIsWhite) winsA.incrementAndGet();
                         else winsB.incrementAndGet();
@@ -88,9 +128,18 @@ public class Arena {
 
                     int done = completed.incrementAndGet();
                     if (done % 5 == 0 || done == pairs * 2) {
-                        System.out.printf("Progress: %d / %d (Wins: %d, Losses: %d, Draws: %d)%n",
-                                done, pairs * 2, winsA.get(), winsB.get(), draws.get());
+                        System.out.printf("Progress: %d / %d (Wins: %d, Losses: %d, Draws: %d | Flags A: %d, B: %d)%n",
+                                done, pairs * 2, winsA.get(), winsB.get(), draws.get(), flagsA.get(), flagsB.get());
                     }
+                }
+
+                if (botA instanceof BotV11 v11A && v11A.hasDepthReport()) {
+                    depthSumA.addAndGet(v11A.getDepthsSum());
+                    depthCountA.addAndGet(v11A.getNumOfSearches());
+                }
+                if (botB instanceof BotV11 v11B && v11B.hasDepthReport()) {
+                    depthSumB.addAndGet(v11B.getDepthsSum());
+                    depthCountB.addAndGet(v11B.getNumOfSearches());
                 }
             }));
         }
@@ -111,11 +160,22 @@ public class Arena {
         double avgMsA = movesA.get() > 0 ? (totalTimeA.get() / 1_000_000.0) / movesA.get() : 0;
         double avgMsB = movesB.get() > 0 ? (totalTimeB.get() / 1_000_000.0) / movesB.get() : 0;
 
+        String avgDepthA = depthCountA.get() > 0
+                ? String.format("%.2f", (double) depthSumA.get() / depthCountA.get())
+                : "N/A";
+        String avgDepthB = depthCountB.get() > 0
+                ? String.format("%.2f", (double) depthSumB.get() / depthCountB.get())
+                : "N/A";
+
         System.out.println("==================================================");
         System.out.printf("%s vs %s (%d games in %.1f s)%n", nameA, nameB, played, matchMs / 1000.0);
         System.out.printf("Score for %s: Wins: %d, Losses: %d, Draws: %d (%.1f%%)%n",
                 nameA, wA, wB, d, scorePctA);
+        System.out.printf("Timeouts (flags): %s = %d | %s = %d%n", nameA, flagsA.get(), nameB, flagsB.get());
         System.out.printf("Avg move time: %s = %.2f ms | %s = %.2f ms%n", nameA, avgMsA, nameB, avgMsB);
+        if (depthCountA.get() > 0 || depthCountB.get() > 0) {
+            System.out.printf("Avg depth: %s = %s | %s = %s%n", nameA, avgDepthA, nameB, avgDepthB);
+        }
         System.out.println("==================================================");
     }
 
@@ -151,7 +211,6 @@ public class Arena {
                 }
 
                 if (bs.getOutcome() == GameRules.Outcome.CHECKMATE && !bs.isWhiteTurn()) {
-                    // white (attacked) mated
                     if (aAttacks) {
                         winsA++;
                         totalPliesToMateA += plies;

@@ -13,6 +13,13 @@ public class BotV11 implements ChessBot {
     private final TranspositionTableZobristKey tt = new TranspositionTableZobristKey();
     private final Random rng = new Random();
 
+    private long deadlineNanos;
+    private boolean timeUp = false;
+    private long nodes;
+
+    private int depthsSum = 0;
+    private int numOfSearches = 0;
+
     public BotV11(int depth) {
         this.depth = depth;
     }
@@ -22,16 +29,80 @@ public class BotV11 implements ChessBot {
         return "BotV11_IterativeDeepening(d=" + depth + ")";
     }
 
+    public double getAverageDepthReport() {
+        return numOfSearches == 0 ? 0.0 : (double) depthsSum / numOfSearches;
+    }
+    public boolean hasDepthReport() {
+        return numOfSearches > 0;
+    }
+    public int getDepthsSum() {
+        return depthsSum;
+    }
+    public int getNumOfSearches() {
+        return numOfSearches;
+    }
+
+    public static long calcMoveTimeThinking(long remainingNanos, long incrementNanos, int ply) {
+        final long MS = 1_000_000L;
+        final long SEC = 1_000_000_000L;
+
+        final long SAFETY_BUFFER = 50 * MS;
+        final long MIN_BUDGET = 20 * MS;
+        final long MAX_BUDGET = 45 * SEC;
+
+        long usableRemaining = Math.max(0L, remainingNanos - SAFETY_BUFFER);
+        if (usableRemaining <= MIN_BUDGET) {
+            return usableRemaining;
+        }
+
+        int movesToGo = Math.max(15, 30 - (ply / 6));
+        long baseBudget = usableRemaining / movesToGo;
+
+        double timeFactor = Math.min(1.0, (double) usableRemaining / (120.0 * SEC));
+        double incWeight = 0.85 - 0.25 * timeFactor;
+        long incBonus = (long) (incrementNanos * incWeight);
+
+        long budget = baseBudget + incBonus;
+
+        if (usableRemaining < 2 * SEC) {
+            budget = Math.min(budget, Math.max(200 * MS, incBonus));
+        } else if (usableRemaining < 5 * SEC) {
+            budget = Math.min(budget, Math.max(500 * MS, incBonus));
+        }
+
+        long hardCap = Math.min(MAX_BUDGET, usableRemaining / 2);
+        budget = Math.min(budget, hardCap);
+
+        return Math.max(MIN_BUDGET, budget);
+    }
+
+    private boolean isTimeUp() {
+        if (timeUp) return true;
+        if ((++nodes & 2047) == 0 && System.nanoTime() >= deadlineNanos) {
+            timeUp = true;
+        }
+        return timeUp;
+    }
+
     @Override
     public Move chooseMove(BoardState boardState) {
-        List<Move> legalMoves = boardState.getLegalMoves();
+        long startNanos = System.nanoTime();
+        long timeToThink = calcMoveTimeThinking(
+                boardState.isWhiteTurn() ? boardState.getWhiteNanos() : boardState.getBlackNanos(),
+                boardState.isWhiteTurn() ? boardState.getWhiteIncrementNanos() : boardState.getBlackIncrementNanos(),
+                boardState.getMoveHistory().size()
+        );
+        deadlineNanos = startNanos + timeToThink;
+        timeUp = false;
+        nodes = 0;
 
+        List<Move> legalMoves = boardState.getLegalMoves();
         if (legalMoves.isEmpty()) {
             throw new RuntimeException("Bot " + getName() + " does not have any moves to play");
         }
 
         List<Move> moveHistory = boardState.getMoveHistory();
-        if (moveHistory.size() <= OPENING_LIMIT){
+        if (moveHistory.size() <= OPENING_LIMIT) {
             Move bookMove = OpeningBook.getBookMove(moveHistory, boardState, rng);
             if (bookMove != null) {
                 return bookMove;
@@ -41,12 +112,17 @@ public class BotV11 implements ChessBot {
         long rootKey = boardState.getCurrentPositionKey();
         Move bestMove = legalMoves.getFirst();
 
+        int completedDepth = 0;
         for (int IDdepth = 1; IDdepth <= depth; ++IDdepth) {
+            if (IDdepth > 1 && (System.nanoTime() - startNanos) >= 0.6 * timeToThink) {
+                break;
+            }
+
             TranspositionTableZobristKey.Entry rootEntry = tt.get(rootKey);
             Move bestMovePrevIteration = (rootEntry != null) ? rootEntry.bestMove : null;
 
             PieceType[] board = boardState.getBoardNoCopy();
-            orderMoves(legalMoves, board, bestMovePrevIteration); // try the best move from the previous iteration
+            orderMoves(legalMoves, board, bestMovePrevIteration);
 
             Move bestMoveID = legalMoves.getFirst();
             double bestEvalID = Double.NEGATIVE_INFINITY;
@@ -58,6 +134,10 @@ public class BotV11 implements ChessBot {
                 double currEval = -negamax(IDdepth - 1, boardState, -beta, -alpha);
                 boardState.unsimulateMove();
 
+                if (timeUp) {
+                    break;
+                }
+
                 if (currEval > bestEvalID) {
                     bestEvalID = currEval;
                     bestMoveID = move;
@@ -67,15 +147,29 @@ public class BotV11 implements ChessBot {
                 }
             }
 
+            if (timeUp) {
+                break;
+            }
+
             bestMove = bestMoveID;
+            completedDepth = IDdepth;
             tt.put(rootKey, new TranspositionTableZobristKey.Entry(
                     bestEvalID, IDdepth, TranspositionTableZobristKey.EXACT, bestMove));
+        }
+
+        if (completedDepth > 0) {
+            depthsSum += completedDepth;
+            ++numOfSearches;
         }
 
         return bestMove;
     }
 
     private double negamax(int remainingDepth, BoardState boardState, double alpha, double beta) {
+        if (isTimeUp()) {
+            return 0.0;
+        }
+
         if (remainingDepth == 0) {
             return quiescenceSearch(boardState, alpha, beta);
         }
@@ -121,6 +215,10 @@ public class BotV11 implements ChessBot {
             double currEval = -negamax(remainingDepth - 1, boardState, -beta, -alpha);
             boardState.unsimulateMove();
 
+            if (timeUp) {
+                return 0.0;
+            }
+
             if (currEval > bestEval) {
                 bestEval = currEval;
                 bestMove = move;
@@ -147,6 +245,9 @@ public class BotV11 implements ChessBot {
     }
 
     private double quiescenceSearch(BoardState boardState, double alpha, double beta) {
+        if (isTimeUp()) {
+            return 0.0;
+        }
 
         boolean inCheck = GameRules.isKingInCheck(boardState);
         double bestEval = Double.NEGATIVE_INFINITY;
@@ -179,6 +280,10 @@ public class BotV11 implements ChessBot {
             double eval = -quiescenceSearch(boardState, -beta, -alpha);
             boardState.unsimulateMove();
 
+            if (timeUp) {
+                return 0.0;
+            }
+
             if (eval > bestEval) {
                 bestEval = eval;
             }
@@ -199,9 +304,7 @@ public class BotV11 implements ChessBot {
 
     private int getMoveScore(Move move, PieceType[] board, Move ttMove) {
         if (ttMove != null && move.equals(ttMove)) {
-            // in practice, cached move is most likely to be the best move, even tho theoretically it isnt
-            // If it isnt the best you lose nothing, if it is, u prune the whole amazon forest
-            return 1_000_000; // highest priority
+            return 1_000_000;
         }
 
         int score = 0;
@@ -281,7 +384,7 @@ public class BotV11 implements ChessBot {
         return boardState.isWhiteTurn() ? score : -score;
     }
 
-    private static int kingsDistance(int whiteKingIdx, int blackKingIdx){
+    private static int kingsDistance(int whiteKingIdx, int blackKingIdx) {
         return Math.abs((whiteKingIdx / 8) - (blackKingIdx / 8)) + Math.abs((whiteKingIdx % 8) - (blackKingIdx % 8));
     }
 }

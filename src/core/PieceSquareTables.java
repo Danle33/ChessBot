@@ -1,6 +1,4 @@
-package core.bots;
-
-import core.PieceType;
+package core;
 
 public final class PieceSquareTables {
 

@@ -68,25 +68,25 @@ public class BotV9 implements ChessBot {
         return bestMove;
     }
 
-    private final TranspositionTable tt = new TranspositionTable();
+    private final TranspositionTableStringKey tt = new TranspositionTableStringKey();
     private double negamax(int remainingDepth, BoardState boardState, double alpha, double beta) {
         if (remainingDepth == 0) {
             return quiescenceSearch(boardState, alpha, beta);
         }
 
         double alphaOrig = alpha;
-        String key = boardState.getPositionKey();
-        TranspositionTable.Entry entry = tt.get(key);
+        String key = boardState.getPositionKeyString();
+        TranspositionTableStringKey.Entry entry = tt.get(key);
         Move ttMove = (entry != null) ? entry.bestMove : null;
 
-        if (entry != null && entry.depth >= remainingDepth && Math.abs(entry.eval) < 90_000.0) {
-            if (entry.flag == TranspositionTable.EXACT) {
+        if (entry != null && entry.depthSearched >= remainingDepth && Math.abs(entry.eval) < 90_000.0) {
+            if (entry.flag == TranspositionTableStringKey.EXACT) {
                 return entry.eval;
             }
-            if (entry.flag == TranspositionTable.LOWERBOUND && entry.eval >= beta) {
+            if (entry.flag == TranspositionTableStringKey.LOWERBOUND && entry.eval >= beta) {
                 return entry.eval;
             }
-            if (entry.flag == TranspositionTable.UPPERBOUND && entry.eval <= alpha) {
+            if (entry.flag == TranspositionTableStringKey.UPPERBOUND && entry.eval <= alpha) {
                 return entry.eval;
             }
         }
@@ -129,14 +129,14 @@ public class BotV9 implements ChessBot {
 
         byte flag;
         if (bestEval <= alphaOrig) {
-            flag = TranspositionTable.UPPERBOUND;
+            flag = TranspositionTableStringKey.UPPERBOUND;
         } else if (bestEval >= beta) {
-            flag = TranspositionTable.LOWERBOUND;
+            flag = TranspositionTableStringKey.LOWERBOUND;
         } else {
-            flag = TranspositionTable.EXACT;
+            flag = TranspositionTableStringKey.EXACT;
         }
 
-        tt.put(key, new TranspositionTable.Entry(bestEval, remainingDepth, flag, bestMove));
+        tt.put(key, new TranspositionTableStringKey.Entry(bestEval, remainingDepth, flag, bestMove));
         return bestEval;
     }
 
@@ -188,11 +188,13 @@ public class BotV9 implements ChessBot {
     }
 
     private void orderMoves(List<Move> moves, PieceType[] board, Move ttMove) {
-        moves.sort(Comparator.comparingInt((Move m) -> moveOrderScore(m, board, ttMove)).reversed());
+        moves.sort(Comparator.comparingInt((Move m) -> getMoveScore(m, board, ttMove)).reversed());
     }
 
-    private int moveOrderScore(Move move, PieceType[] board, Move ttMove) {
+    private int getMoveScore(Move move, PieceType[] board, Move ttMove) {
         if (ttMove != null && move.equals(ttMove)) {
+            // in practice, cached move is most likely to be the best move, even tho theoretically it isnt
+            // If it isnt the best you lose nothing, if it is, u prune the whole amazon forest
             return 1_000_000; // highest priority
         }
 

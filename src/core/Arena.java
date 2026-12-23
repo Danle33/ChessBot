@@ -195,4 +195,93 @@ public class Arena {
 
         return bs;
     }
+
+    @SafeVarargs
+    public static void benchmarkBots(List<String> fens, Supplier<ChessBot>... botFactories) {
+        if (fens.isEmpty() || botFactories.length == 0) return;
+
+        int numBots = botFactories.length;
+        String[] names = new String[numBots];
+        long[] totalNanos = new long[numBots];
+        long[][] elapsedNanos = new long[numBots][fens.size()];
+        Move[][] chosenMoves = new Move[numBots][fens.size()];
+
+        int nameColWidth = "Bot".length();
+        for (int b = 0; b < numBots; b++) {
+            names[b] = botFactories[b].get().getName();
+            if (names[b].length() > nameColWidth) {
+                nameColWidth = names[b].length();
+            }
+        }
+
+        BoardState warmupBs = new BoardState();
+        warmupBs.loadFromFen(fens.getFirst());
+        for (Supplier<ChessBot> factory : botFactories) {
+            factory.get().chooseMove(warmupBs.copyForSearch());
+        }
+
+        System.out.printf("Benchmarking %d bots on %d FEN positions (single-threaded)...%n%n",
+                numBots, fens.size());
+
+        String detailFormat = "  %-" + nameColWidth + "s | %-12s | %8.2f ms%s%n";
+
+        for (int i = 0; i < fens.size(); i++) {
+            BoardState baseState = new BoardState();
+            baseState.loadFromFen(fens.get(i));
+
+            System.out.printf("[FEN #%d] %s%n", i + 1, fens.get(i));
+
+            for (int b = 0; b < numBots; b++) {
+                ChessBot bot = botFactories[b].get();
+                BoardState bs = baseState.copyForSearch();
+
+                long t0 = System.nanoTime();
+                Move move = bot.chooseMove(bs);
+                long elapsed = System.nanoTime() - t0;
+
+                totalNanos[b] += elapsed;
+                elapsedNanos[b][i] = elapsed;
+                chosenMoves[b][i] = move;
+
+                boolean differs = (b > 0) && (move == null || !move.equals(chosenMoves[0][i]));
+                String flag = differs ? "  <-- DIFF" : "";
+
+                System.out.printf(detailFormat,
+                        names[b],
+                        move != null ? move.toString() : "null",
+                        elapsed / 1_000_000.0,
+                        flag);
+            }
+            System.out.println();
+        }
+
+        double baselineMs = totalNanos[0] / 1_000_000.0;
+
+        String headerFormat = "%-" + nameColWidth + "s | %10s | %10s | %8s | %s%n";
+        String rowFormat = "%-" + nameColWidth + "s | %10.1f | %10.2f | %7.2fx | %d/%d (%.1f%%)%n";
+        String separator = "=".repeat(nameColWidth + 52);
+        String dashLine = "-".repeat(nameColWidth + 52);
+
+        System.out.println(separator);
+        System.out.printf(headerFormat, "Bot", "Total (ms)", "Avg (ms)", "Speedup", "Move Match");
+        System.out.println(dashLine);
+
+        for (int b = 0; b < numBots; b++) {
+            double totalMs = totalNanos[b] / 1_000_000.0;
+            double avgMs = totalMs / fens.size();
+            double speedup = totalMs > 0 ? baselineMs / totalMs : 0.0;
+
+            int matches = 0;
+            for (int i = 0; i < fens.size(); i++) {
+                if (chosenMoves[b][i] != null && chosenMoves[b][i].equals(chosenMoves[0][i])) {
+                    matches++;
+                }
+            }
+            double matchPct = (matches * 100.0) / fens.size();
+
+            System.out.printf(rowFormat,
+                    names[b], totalMs, avgMs, speedup, matches, fens.size(), matchPct);
+        }
+        System.out.println(separator);
+    }
 }

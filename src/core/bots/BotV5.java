@@ -1,11 +1,6 @@
 package core.bots;
 
-import core.BoardState;
-import core.GameRules;
-import core.Move;
-import core.MoveGenerator;
-import core.MoveType;
-import core.PieceType;
+import core.*;
 
 import java.util.Comparator;
 import java.util.List;

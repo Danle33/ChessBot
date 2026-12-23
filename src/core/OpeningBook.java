@@ -1,7 +1,4 @@
-package core.bots;
-
-import core.BoardState;
-import core.Move;
+package core;
 
 import java.util.ArrayList;
 import java.util.List;

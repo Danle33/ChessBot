@@ -27,21 +27,55 @@ public class GameRules {
         if (insufficientMaterial(boardState.getBoardNoCopy())){
             return Outcome.INSUFFICIENT_MATERIAL;
         }
+        if (boardState.getWhiteNanos() <= 0 || boardState.getBlackNanos() <= 0)
+            return Outcome.TIMEOUT;
         return null;
     }
 
     public static boolean insufficientMaterial(PieceType[] board){
-        double material = 0.0;
-        for (PieceType piece : board){
+        int materialPointsWhite = 0, materialPointsBlack = 0;
+        PieceType pieceWhite = null, pieceBlack = null;
+        int pieceWhiteIdx = -1, pieceBlackIdx = -1;
+
+        for (int i = 0; i < 64; ++i){
+            PieceType piece = board[i];
+
             if (piece == null) continue;
-            material += Math.abs(piece.getBaseValue());
+
+            if (piece.isWhite())
+                materialPointsWhite += piece.getBaseValue();
+            else
+                materialPointsBlack -= piece.getBaseValue();
+
+            if (piece.isWhite() && (piece == PieceType.WHITE_BISHOP || piece == PieceType.WHITE_KNIGHT)){
+                pieceWhite = piece;
+                pieceWhiteIdx = i;
+            }
+            if (piece.isBlack() && (piece == PieceType.BLACK_BISHOP || piece == PieceType.BLACK_KNIGHT)){
+                pieceBlack = piece;
+                pieceBlackIdx = i;
+            }
         }
 
-        if (material < 1.0) return true;
+        // K vs k
+        if (materialPointsWhite < 100 && materialPointsBlack < 100) return true;
+
+        // K + B vs k
+        if (materialPointsWhite == 330 && materialPointsBlack < 100 && pieceWhite == PieceType.WHITE_BISHOP) return true;
+        // k + b vs K
+        if (materialPointsBlack == 330 && materialPointsWhite < 100 && pieceBlack == PieceType.BLACK_BISHOP) return true;
+
+        // K + N vs k
+        if (materialPointsWhite == 330 && materialPointsBlack < 100 && pieceWhite == PieceType.WHITE_KNIGHT) return true;
+        // k + n vs K
+        if (materialPointsBlack == 330 && materialPointsWhite < 100 && pieceBlack == PieceType.BLACK_KNIGHT) return true;
+
+        // K + B vs k + b and same colored bishops
+        if (materialPointsWhite == 330 && materialPointsBlack == 330
+                && pieceWhite == PieceType.WHITE_BISHOP && pieceBlack == PieceType.BLACK_BISHOP
+                && (pieceWhiteIdx / 8 + pieceWhiteIdx % 8) % 2 == (pieceBlackIdx / 8 + pieceBlackIdx % 8) % 2) return true;
 
         return false;
-
-        // TODO: handle other insufficient material situations
     }
 
     public static boolean isKingInCheck(BoardState boardState) {

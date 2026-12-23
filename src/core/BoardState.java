@@ -3,6 +3,7 @@ package core;
 import Driver.Controller;
 import core.GameRules.Outcome;
 
+import javax.swing.*;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -22,33 +23,57 @@ public class BoardState {
     private boolean[] hasMoved = new boolean[64];
     private int enPassantIdx = -1;
     private boolean isWhiteTurn = true;
+
     private Outcome outcome = null;
+
     private boolean botThinking = false;
+
     private int halfmoveClock = 0;
-    private Map<String, Integer> positionCounts = new HashMap<>();
+    //private Map<String, Integer> positionCountsString = new HashMap<>();
+    private Map<Long, Integer> positionCountsZobrist = new HashMap<>();
     private List<Move> moveHistory = new ArrayList<>();
+    private long currentPositionKey;
+
+    private long initialWhiteNanos = 3L * 60 * 1_000_000_000L;
+    private long initialBlackNanos = 2L * 60 * 1_000_000_000L;
+
+    private long whiteNanos = initialWhiteNanos;
+    private long blackNanos = initialBlackNanos;
+    private long whiteIncrementNanos = 2L * 1_000_000_000L;
+    private long blackIncrementNanos = 2L * 1_000_000_000L;
+
+    private long lastTickNanos = -1L;
+
+    private final javax.swing.Timer clockTimer = new Timer(100, e -> tickClock());
 
     private record SimSnapshot(
             PieceType[] board,
             boolean[] hasMoved,
             int enPassantIdx,
             boolean isWhiteTurn,
-            int halfmoveClock
+            int halfmoveClock,
+            long currentPositionKey
     ) {}
 
     private final Deque<SimSnapshot> simStack = new ArrayDeque<>();
 
     public BoardState() {}
-
-    public BoardState(String fen){ loadFromFen(fen); }
-
     public BoardState(Controller controller) {
         this.controller = controller;
         this.botEngine = controller.getBotEngine();
     }
 
     public void reset() {
+        clockTimer.stop();
+        whiteNanos = initialWhiteNanos;
+        blackNanos = initialBlackNanos;
         loadFromFen(FenParser.FEN_BEGIN);
+        currentPositionKey = getPositionKeyZobrist();
+
+        lastTickNanos = System.nanoTime();
+        clockTimer.start();
+        notifyClockUpdate();
+
         if (!terminalPosition() && botEngine != null && isBotTurn()) {
             requestBotMove();
         }
@@ -56,6 +81,7 @@ public class BoardState {
 
     public void loadFromFen(String fen) {
         FenParser.load(this, fen);
+        currentPositionKey = getPositionKeyZobrist();
     }
 
     void applyParsedState(PieceType[] board, boolean[] hasMoved, int enPassantIdx, boolean isWhiteTurn, int halfmoveClock) {
@@ -68,7 +94,9 @@ public class BoardState {
         this.simStack.clear();
         this.moveHistory.clear();
 
-        this.positionCounts.clear();
+        //this.positionCountsString.clear();
+        this.positionCountsZobrist.clear();
+        this.currentPositionKey = getPositionKeyZobrist();
         recordCurrentPosition();
 
         this.legalMoves = generateLegalMoves();
@@ -90,9 +118,15 @@ public class BoardState {
     }
 
     public void playMove(Move move, boolean simulation) {
+        if (!simulation) {
+            applyMoveClock();
+        }
+
         PieceType movingPiece = board[move.from()];
         boolean isPawnMove = (movingPiece == PieceType.WHITE_PAWN || movingPiece == PieceType.BLACK_PAWN);
         boolean isCapture = (board[move.to()] != null || move.moveType() == MoveType.EN_PASSANT_CAPTURE);
+
+        currentPositionKey = xorCastlingRights(currentPositionKey);
 
         if (isPawnMove || isCapture) {
             halfmoveClock = 0;
@@ -103,15 +137,31 @@ public class BoardState {
         hasMoved[move.from()] = false;
         hasMoved[move.to()] = true;
 
+        // hash the basic part of the move: jump + optional capture
+        currentPositionKey = Zobrist.applyMove(currentPositionKey,
+                movingPiece,
+                move,
+                (board[move.to()] != null ? board[move.to()] : null),
+                (board[move.to()] != null ? move.to() : -1));
+
+        if (enPassantIdx != -1) {
+            currentPositionKey ^= Zobrist.EN_PASSANT_FILE_KEY[enPassantIdx % 8];
+        }
+
         // En passant capture
         if (move.moveType() == MoveType.EN_PASSANT_CAPTURE) {
             int opponentPawnIdx = enPassantIdx + (board[move.from()].isWhite() ? 8 : -8);
             board[opponentPawnIdx] = null;
+
+            // hash the opponent pawn
+            currentPositionKey ^= Zobrist.getPieceKey((isWhiteTurn ? PieceType.BLACK_PAWN : PieceType.WHITE_PAWN), opponentPawnIdx);
         }
 
         // Pawn 2 squares
         if (move.moveType() == MoveType.PAWN_2_SQUARES) {
             enPassantIdx = move.from() + (board[move.from()].isWhite() ? -8 : 8);
+
+            currentPositionKey ^= Zobrist.EN_PASSANT_FILE_KEY[enPassantIdx % 8];
         } else {
             enPassantIdx = -1;
         }
@@ -121,6 +171,8 @@ public class BoardState {
         // Promotion
         if (move.moveType() == MoveType.PROMOTION || move.moveType() == MoveType.CAPTURE_AND_PROMOTION) {
             board[move.to()] = move.pieceTypePromotion();
+            currentPositionKey ^= Zobrist.getPieceKey(movingPiece, move.to());
+            currentPositionKey ^= Zobrist.getPieceKey(move.pieceTypePromotion(), move.to());
         }
 
         // Castling
@@ -130,19 +182,54 @@ public class BoardState {
             hasMoved[rookIdxFrom] = false;
             hasMoved[rookIdxTo] = true;
             movePiece(rookIdxFrom, rookIdxTo);
+
+            currentPositionKey = Zobrist.applyMove(currentPositionKey,
+                    (isWhiteTurn ? PieceType.WHITE_ROOK : PieceType.BLACK_ROOK),
+                    new Move(rookIdxFrom, rookIdxTo),
+                    null,
+                    -1);
+
         } else if (move.moveType() == MoveType.CASTLE_LONG) {
             int rookIdxFrom = move.to() - 2;
             int rookIdxTo = rookIdxFrom + 3;
             hasMoved[rookIdxFrom] = false;
             hasMoved[rookIdxTo] = true;
             movePiece(rookIdxFrom, rookIdxTo);
+
+            currentPositionKey = Zobrist.applyMove(currentPositionKey,
+                    (isWhiteTurn ? PieceType.WHITE_ROOK : PieceType.BLACK_ROOK),
+                    new Move(rookIdxFrom, rookIdxTo),
+                    null,
+                    -1);
         }
 
-        if (!simulation){
+        currentPositionKey = xorCastlingRights(currentPositionKey);
+
+        if (!simulation) {
             moveHistory.add(move);
         }
 
         postMoveUpdate(simulation);
+    }
+
+    private long xorCastlingRights(long key) {
+        if (board[idx(7, 4)] == PieceType.WHITE_KING && board[idx(7, 7)] == PieceType.WHITE_ROOK
+                && !hasMoved[idx(7, 4)] && !hasMoved[idx(7, 7)]) {
+            key ^= Zobrist.K_CASTLING_ALLOWED_KEY;
+        }
+        if (board[idx(7, 4)] == PieceType.WHITE_KING && board[idx(7, 0)] == PieceType.WHITE_ROOK
+                && !hasMoved[idx(7, 4)] && !hasMoved[idx(7, 0)]) {
+            key ^= Zobrist.Q_CASTLING_ALLOWED_KEY;
+        }
+        if (board[idx(0, 4)] == PieceType.BLACK_KING && board[idx(0, 7)] == PieceType.BLACK_ROOK
+                && !hasMoved[idx(0, 4)] && !hasMoved[idx(0, 7)]) {
+            key ^= Zobrist.k_CASTLING_ALLOWED_KEY;
+        }
+        if (board[idx(0, 4)] == PieceType.BLACK_KING && board[idx(0, 0)] == PieceType.BLACK_ROOK
+                && !hasMoved[idx(0, 4)] && !hasMoved[idx(0, 0)]) {
+            key ^= Zobrist.q_CASTLING_ALLOWED_KEY;
+        }
+        return key;
     }
 
     private void movePiece(int from, int to) {
@@ -152,6 +239,9 @@ public class BoardState {
 
     private void postMoveUpdate(boolean simulation) {
         isWhiteTurn = !isWhiteTurn;
+        currentPositionKey ^= Zobrist.BLACK_TO_MOVE_KEY;
+
+        recordCurrentPosition();
         if (simulation) return;
 
         legalMoves = generateLegalMoves();
@@ -161,12 +251,13 @@ public class BoardState {
         }
 
         if (halfmoveClock == 0) {
-            positionCounts.clear();
+            //positionCountsString.clear();
+            positionCountsZobrist.clear();
         }
-        recordCurrentPosition();
 
         outcome = GameRules.evaluateOutcome(this, legalMoves);
         if (outcome != null) {
+            clockTimer.stop();
             if (controller != null) printOutcome();
             return;
         }
@@ -190,8 +281,10 @@ public class BoardState {
         copy.outcome = this.outcome;
         copy.legalMoves = new ArrayList<>(this.legalMoves);
         copy.halfmoveClock = this.halfmoveClock;
-        copy.positionCounts = new HashMap<>(this.positionCounts);
+        //copy.positionCountsString = new HashMap<>(this.positionCountsString);
+        copy.positionCountsZobrist = new HashMap<>(this.positionCountsZobrist);
         copy.moveHistory = new ArrayList<>(moveHistory);
+        copy.currentPositionKey = this.currentPositionKey;
         return copy;
     }
 
@@ -212,8 +305,8 @@ public class BoardState {
                 botThinking = false;
                 try {
                     Move bestMove = get();
-                    if (bestMove != null) {
-                        playMove(bestMove, false);
+                    if (bestMove != null && !terminalPosition()) {
+                            playMove(bestMove, false);
                     }
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -226,7 +319,7 @@ public class BoardState {
         switch (outcome) {
             case CHECKMATE -> System.out.println("Checkmate, " + (isWhiteTurn ? "black" : "white") + " wins");
             case STALEMATE -> System.out.println("Stalemate, draw");
-            case TIMEOUT -> System.out.println("Timeout, " + (isWhiteTurn ? "black" : "white") + " wins");
+            case TIMEOUT -> System.out.println("Timeout, " + (whiteNanos <= 0 ? "black" : "white") + " wins");
             case RESIGNATION -> System.out.println("Resignation, " + (isWhiteTurn ? "black" : "white") + " wins");
             case INSUFFICIENT_MATERIAL -> System.out.println("Insufficient material, draw");
             case THREEFOLD_REPETITION -> System.out.println("Threefold repetition, draw");
@@ -240,7 +333,8 @@ public class BoardState {
                 this.hasMoved.clone(),
                 this.enPassantIdx,
                 this.isWhiteTurn,
-                this.halfmoveClock
+                this.halfmoveClock,
+                this.currentPositionKey
         ));
         playMove(move, true);
     }
@@ -248,12 +342,14 @@ public class BoardState {
     public void unsimulateMove() {
         if (simStack.isEmpty()) return;
 
+        unrecordCurrentPosition();
         SimSnapshot snap = simStack.pop();
         System.arraycopy(snap.board(), 0, this.board, 0, 64);
         System.arraycopy(snap.hasMoved(), 0, this.hasMoved, 0, 64);
         this.enPassantIdx = snap.enPassantIdx();
         this.isWhiteTurn = snap.isWhiteTurn();
         this.halfmoveClock = snap.halfmoveClock();
+        this.currentPositionKey = snap.currentPositionKey();
     }
 
     private boolean isBotTurn() {
@@ -261,11 +357,6 @@ public class BoardState {
     }
 
     public boolean terminalPosition() { return outcome != null; }
-
-    public PieceType[] getBoard() { return board.clone(); }
-    public PieceType[] getBoardNoCopy() { return board; }
-    public void setBoard(PieceType[] board) { this.board = board.clone(); }
-    public List<Move> getLegalMoves() { return legalMoves; }
 
     public List<Integer> getAvailableMoves(int from) {
         List<Integer> availableMoves = new ArrayList<>();
@@ -278,15 +369,19 @@ public class BoardState {
     }
 
     private void recordCurrentPosition() {
-        String key = getPositionKey();
-        positionCounts.merge(key, 1, Integer::sum);
+        positionCountsZobrist.merge(currentPositionKey, 1, Integer::sum);
+    }
+
+    private void unrecordCurrentPosition() {
+        positionCountsZobrist.merge(currentPositionKey, -1, Integer::sum);
     }
 
     public int getCurrentPositionCount() {
-        return positionCounts.getOrDefault(getPositionKey(), 0);
+        //return positionCountsString.getOrDefault(getPositionKeyString(), 0);
+        return positionCountsZobrist.getOrDefault(currentPositionKey, 0);
     }
 
-    public String getPositionKey() {
+    public String getPositionKeyString() {
         StringBuilder sb = new StringBuilder(72);
 
         for (int i = 0; i < 64; i++) {
@@ -304,6 +399,10 @@ public class BoardState {
         sb.append(enPassantIdx);
 
         return sb.toString();
+    }
+
+    public long getPositionKeyZobrist(){
+        return Zobrist.getPositionKey(this);
     }
 
     public int findKingIdx(boolean currentPlayer) {
@@ -326,6 +425,63 @@ public class BoardState {
         return kingIdx;
     }
 
+    private void tickClock() {
+        if (terminalPosition() || lastTickNanos == -1L) {
+            clockTimer.stop();
+            return;
+        }
+
+        long now = System.nanoTime();
+        long elapsed = now - lastTickNanos;
+        lastTickNanos = now;
+
+        if (isWhiteTurn) {
+            whiteNanos -= elapsed;
+            if (whiteNanos <= 0) {
+                whiteNanos = 0;
+                onTimeout();
+            }
+        } else {
+            blackNanos -= elapsed;
+            if (blackNanos <= 0) {
+                blackNanos = 0;
+                onTimeout();
+            }
+        }
+
+        notifyClockUpdate();
+    }
+
+    private void applyMoveClock() {
+        long now = System.nanoTime();
+        if (lastTickNanos != -1L) {
+            long elapsed = now - lastTickNanos;
+            if (isWhiteTurn) {
+                whiteNanos = Math.max(0, whiteNanos - elapsed) + whiteIncrementNanos;
+            } else {
+                blackNanos = Math.max(0, blackNanos - elapsed) + blackIncrementNanos;
+            }
+        }
+        lastTickNanos = now;
+        notifyClockUpdate();
+    }
+
+    private void onTimeout() {
+        clockTimer.stop();
+        outcome = Outcome.TIMEOUT;
+        if (controller != null) printOutcome();
+    }
+
+    private void notifyClockUpdate() {
+        if (controller != null && controller.getChessFrame() != null) {
+            controller.getChessFrame().updateClocks();
+        }
+    }
+
+    public PieceType[] getBoard() { return board.clone(); }
+    public PieceType[] getBoardNoCopy() { return board; }
+    public void setBoard(PieceType[] board) { this.board = board.clone(); }
+    public List<Move> getLegalMoves() { return legalMoves; }
     public boolean[] getHasMoved() { return hasMoved; }
     public boolean isWhiteTurn() { return isWhiteTurn; }
     public void setWhiteTurn(boolean whiteTurn) { isWhiteTurn = whiteTurn; }
@@ -333,4 +489,37 @@ public class BoardState {
     public Outcome getOutcome() { return outcome; }
     public int getHalfmoveClock() { return halfmoveClock; }
     public List<Move> getMoveHistory() { return moveHistory; }
+    public long getCurrentPositionKey() { return currentPositionKey; }
+
+    public long getWhiteNanos() {
+        return whiteNanos;
+    }
+
+    public void setWhiteNanos(long whiteNanos) {
+        this.whiteNanos = whiteNanos;
+    }
+
+    public long getBlackNanos() {
+        return blackNanos;
+    }
+
+    public void setBlackNanos(long blackNanos) {
+        this.blackNanos = blackNanos;
+    }
+
+    public long getWhiteIncrementNanos() {
+        return whiteIncrementNanos;
+    }
+
+    public void setWhiteIncrementNanos(long whiteIncrementNanos) {
+        this.whiteIncrementNanos = whiteIncrementNanos;
+    }
+
+    public long getBlackIncrementNanos() {
+        return blackIncrementNanos;
+    }
+
+    public void setBlackIncrementNanos(long blackIncrementNanos) {
+        this.blackIncrementNanos = blackIncrementNanos;
+    }
 }

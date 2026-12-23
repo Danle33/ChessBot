@@ -3,7 +3,7 @@ package core;
 import java.util.HashMap;
 import java.util.Map;
 
-public class TranspositionTable {
+public class TranspositionTableStringKey {
 
     public static final byte EXACT = 0;
     public static final byte LOWERBOUND = 1;
@@ -11,13 +11,13 @@ public class TranspositionTable {
 
     public static final class Entry {
         public final double eval;
-        public final int depth;
+        public final int depthSearched;
         public final byte flag;
         public final Move bestMove;
 
         public Entry(double eval, int depth, byte flag, Move bestMove) {
             this.eval = eval;
-            this.depth = depth;
+            this.depthSearched = depth;
             this.flag = flag;
             this.bestMove = bestMove;
         }
@@ -31,7 +31,7 @@ public class TranspositionTable {
 
     public void put(String key, Entry entry) {
         Entry old = map.get(key);
-        if (old == null || entry.depth >= old.depth) {
+        if (old == null || entry.depthSearched >= old.depthSearched) {
             map.put(key, entry);
         }
     }

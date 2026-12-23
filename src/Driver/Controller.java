@@ -25,6 +25,8 @@ public class Controller {
         this.chessFrame = chessFrame;
     }
 
+    public ChessFrame getChessFrame() {return chessFrame;}
+
     public void setBoardPanel(BoardPanel boardPanel) {
         this.boardPanel = boardPanel;
     }
@@ -49,5 +51,6 @@ public class Controller {
 
     public void flip(){
         boardPanel.flip();
+        chessFrame.flip();
     }
 }

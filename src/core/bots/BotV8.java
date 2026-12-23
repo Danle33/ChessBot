@@ -6,8 +6,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 
-import static core.GameRules.insufficientMaterial;
-
 public class BotV8 implements ChessBot {
 
     private final int depth;

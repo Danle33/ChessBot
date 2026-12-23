@@ -4,10 +4,12 @@ import core.Arena;
 import core.FenParser;
 import core.bots.*;
 
+import java.util.List;
+
 public class ArenaTests {
 
-    private static void playAllVersions(){
-        ChessBot[] bots = new ChessBot[] {
+    private static void playAllVersions() {
+        ChessBot[] bots = new ChessBot[]{
                 new BotV1(3),
                 new BotV2(3),
                 new BotV3(3),
@@ -17,7 +19,7 @@ public class ArenaTests {
 
         };
 
-        for (int i = 0; i < 4; ++i){
+        for (int i = 0; i < 4; ++i) {
             ChessBot op = bots[i];
             Arena.playMatch(
                     () -> new BotV7(3),
@@ -26,7 +28,7 @@ public class ArenaTests {
             );
         }
 
-        for (int i = 4; i < bots.length; ++i){
+        for (int i = 4; i < bots.length; ++i) {
             ChessBot op = bots[i];
             Arena.playMatch(
                     () -> new BotV7(4),
@@ -38,11 +40,9 @@ public class ArenaTests {
 
     static void main() {
         Arena.playMatch(
-                () -> new BotV9(4),
-                () -> new BotV8(4),
-                200
+                () -> new BotV11(4),
+                () -> new BotV10(4),
+                100
         );
-
-
     }
 }

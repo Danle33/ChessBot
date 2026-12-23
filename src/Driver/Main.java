@@ -18,6 +18,8 @@ public class Main {
         controller.setBotEngine(botEngine);
 
         BoardState boardState = new BoardState(controller);
+        boardState.setTimeControl(300, 2,300, 2);
+
         controller.setBoardState(boardState);
 
         System.setProperty("awt.useSystemAAFontSettings", "on");

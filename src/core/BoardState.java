@@ -33,8 +33,8 @@ public class BoardState {
     private List<Move> moveHistory = new ArrayList<>();
     private long currentPositionKey;
 
-    private final long initialWhiteNanos = 3L * 60 * 1_000_000_000L;
-    private final long initialBlackNanos = 2L * 60 * 1_000_000_000L;
+    private long initialWhiteNanos = 3L * 60 * 1_000_000_000L;
+    private long initialBlackNanos = 2L * 60 * 1_000_000_000L;
 
     private long whiteNanos = initialWhiteNanos;
     private long blackNanos = initialBlackNanos;
@@ -430,10 +430,14 @@ public class BoardState {
     // --- Clock & Time Control ---
 
     public void setTimeControl(int whiteSecs, int whiteIncSecs, int blackSecs, int blackIncSecs) {
-        this.whiteNanos = whiteSecs * 1_000_000_000L;
+        this.initialWhiteNanos = whiteSecs * 1_000_000_000L;
+        this.whiteNanos = initialWhiteNanos;
         this.whiteIncrementNanos = whiteIncSecs * 1_000_000_000L;
-        this.blackNanos = blackSecs * 1_000_000_000L;
+
+        this.initialBlackNanos = blackSecs * 1_000_000_000L;
+        this.blackNanos = initialBlackNanos;
         this.blackIncrementNanos = blackIncSecs * 1_000_000_000L;
+
         this.lastTickNanos = -1L;
     }
 

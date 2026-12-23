@@ -43,10 +43,15 @@ public class Move {
 
     @Override
     public boolean equals(Object obj) {
+        if (obj == null) return false;
         Move other = (Move) obj;
         return from == other.from
                 && to == other.to
                 && moveType == other.moveType
                 && pieceTypePromotion == other.pieceTypePromotion;
+    }
+
+    public boolean isNoisy(){
+        return eating || pieceTypePromotion != null;
     }
 }

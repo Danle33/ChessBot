@@ -1,0 +1,420 @@
+package core.bots;
+
+import core.*;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Random;
+
+public class BotV12 implements DepthReportingBot {
+
+    private final int maxSearchDepth;
+    private final int OPENING_LIMIT = 8;
+    private final TranspositionTableZobristKey tt = new TranspositionTableZobristKey();
+    private final Random rng = new Random();
+    private final int MAX_DEPTH = 64;
+    private Move[][] killerMovesCache = new Move[MAX_DEPTH][2]; // store 2 quiet too-good moves for each depth from 1 to 64
+
+    private long deadlineNanos;
+    private boolean timeUp = false;
+    private long nodes;
+
+    private int depthsSum = 0;
+    private int numOfSearches = 0;
+
+    public BotV12(int depth) {
+        this.maxSearchDepth = depth;
+        clearKillerMovesCache();
+    }
+
+    @Override
+    public String getName() {
+        return "BotV12_KillerMoves(d=" + maxSearchDepth + ")";
+    }
+
+    public double getAverageDepthReport() {
+        return numOfSearches == 0 ? 0.0 : (double) depthsSum / numOfSearches;
+    }
+    public boolean hasDepthReport() {
+        return numOfSearches > 0;
+    }
+    public int getDepthsSum() {
+        return depthsSum;
+    }
+    public int getNumOfSearches() {
+        return numOfSearches;
+    }
+
+    public static long calcMoveTimeThinking(long remainingNanos, long incrementNanos, int ply) {
+        final long MS = 1_000_000L;
+        final long SEC = 1_000_000_000L;
+
+        final long SAFETY_BUFFER = 50 * MS;
+        final long MIN_BUDGET = 20 * MS;
+        final long MAX_BUDGET = 45 * SEC;
+
+        long usableRemaining = Math.max(0L, remainingNanos - SAFETY_BUFFER);
+        if (usableRemaining <= MIN_BUDGET) {
+            return usableRemaining;
+        }
+
+        int movesToGo = Math.max(15, 30 - (ply / 6));
+        long baseBudget = usableRemaining / movesToGo;
+
+        double timeFactor = Math.min(1.0, (double) usableRemaining / (120.0 * SEC));
+        double incWeight = 0.85 - 0.25 * timeFactor;
+        long incBonus = (long) (incrementNanos * incWeight);
+
+        long budget = baseBudget + incBonus;
+
+        if (usableRemaining < 2 * SEC) {
+            budget = Math.min(budget, Math.max(200 * MS, incBonus));
+        } else if (usableRemaining < 5 * SEC) {
+            budget = Math.min(budget, Math.max(500 * MS, incBonus));
+        }
+
+        long hardCap = Math.min(MAX_BUDGET, usableRemaining / 2);
+        budget = Math.min(budget, hardCap);
+
+        return Math.max(MIN_BUDGET, budget);
+    }
+
+    private boolean isTimeUp() {
+        if (timeUp) return true;
+        if ((++nodes & 2047) == 0 && System.nanoTime() >= deadlineNanos) {
+            timeUp = true;
+        }
+        return timeUp;
+    }
+
+    @Override
+    public Move chooseMove(BoardState boardState) {
+        long startNanos = System.nanoTime();
+        long timeToThink = calcMoveTimeThinking(
+                boardState.isWhiteTurn() ? boardState.getWhiteNanos() : boardState.getBlackNanos(),
+                boardState.isWhiteTurn() ? boardState.getWhiteIncrementNanos() : boardState.getBlackIncrementNanos(),
+                boardState.getMoveHistory().size()
+        );
+        deadlineNanos = startNanos + timeToThink;
+        timeUp = false;
+        nodes = 0;
+
+        List<Move> legalMoves = boardState.getLegalMoves();
+        if (legalMoves.isEmpty()) {
+            throw new RuntimeException("Bot " + getName() + " does not have any moves to play");
+        }
+
+        clearKillerMovesCache();
+
+        List<Move> moveHistory = boardState.getMoveHistory();
+        if (moveHistory.size() <= OPENING_LIMIT) {
+            Move bookMove = OpeningBook.getBookMove(moveHistory, boardState, rng);
+            if (bookMove != null) {
+                return bookMove;
+            }
+        }
+
+        long rootKey = boardState.getCurrentPositionKey();
+        Move bestMove = legalMoves.getFirst();
+
+        int completedDepth = 0;
+        for (int IDdepth = 1; IDdepth <= maxSearchDepth; ++IDdepth) {
+            if (IDdepth > 1 && (System.nanoTime() - startNanos) >= 0.6 * timeToThink) {
+                break;
+            }
+
+            TranspositionTableZobristKey.Entry rootEntry = tt.get(rootKey);
+            Move bestMovePrevIteration = (rootEntry != null) ? rootEntry.bestMove : null;
+
+            PieceType[] board = boardState.getBoardNoCopy();
+            orderMoves(legalMoves, board, bestMovePrevIteration, 0);
+
+            Move bestMoveID = legalMoves.getFirst();
+            double bestEvalID = Double.NEGATIVE_INFINITY;
+            double alpha = Double.NEGATIVE_INFINITY;
+            double beta = Double.POSITIVE_INFINITY;
+
+            for (Move move : legalMoves) {
+                boardState.simulateMove(move);
+                double currEval = -negamax(IDdepth - 1, boardState, -beta, -alpha, 1);
+                boardState.unsimulateMove();
+
+                if (timeUp) {
+                    break;
+                }
+
+                if (currEval > bestEvalID) {
+                    bestEvalID = currEval;
+                    bestMoveID = move;
+                }
+                if (currEval > alpha) {
+                    alpha = currEval;
+                }
+            }
+
+            if (timeUp) {
+                break;
+            }
+
+            bestMove = bestMoveID;
+            completedDepth = IDdepth;
+            tt.put(rootKey, new TranspositionTableZobristKey.Entry(
+                    bestEvalID, IDdepth, TranspositionTableZobristKey.EXACT, bestMove));
+        }
+
+        if (completedDepth > 0) {
+            depthsSum += completedDepth;
+            ++numOfSearches;
+        }
+
+        return bestMove;
+    }
+
+    private double negamax(int remainingDepth, BoardState boardState, double alpha, double beta, int ply) {
+        if (isTimeUp()) {
+            return 0.0;
+        }
+
+        if (remainingDepth == 0) {
+            return quiescenceSearch(boardState, alpha, beta, ply);
+        }
+
+        double alphaOrig = alpha;
+        long key = boardState.getCurrentPositionKey();
+        TranspositionTableZobristKey.Entry entry = tt.get(key);
+        Move ttMove = (entry != null) ? entry.bestMove : null;
+
+        if (entry != null && entry.depthSearched >= remainingDepth && Math.abs(entry.eval) < 90_000.0) {
+            if (entry.flag == TranspositionTableZobristKey.EXACT) {
+                return entry.eval;
+            }
+            if (entry.flag == TranspositionTableZobristKey.LOWERBOUND && entry.eval >= beta) {
+                return entry.eval;
+            }
+            if (entry.flag == TranspositionTableZobristKey.UPPERBOUND && entry.eval <= alpha) {
+                return entry.eval;
+            }
+        }
+
+        List<Move> moves = MoveGenerator.generateLegalMoves(boardState, MoveGenerator.Mode.OFFICIAL);
+
+        GameRules.Outcome outcome = GameRules.evaluateOutcome(boardState, moves);
+        if (outcome == GameRules.Outcome.CHECKMATE) {
+            return -100_000.0 - remainingDepth;
+        }
+        if (outcome == GameRules.Outcome.STALEMATE
+                || outcome == GameRules.Outcome.INSUFFICIENT_MATERIAL
+                || outcome == GameRules.Outcome.THREEFOLD_REPETITION
+                || outcome == GameRules.Outcome.FIFTY_MOVE_RULE) {
+            return 0.0;
+        }
+
+        PieceType[] board = boardState.getBoardNoCopy();
+        orderMoves(moves, board, ttMove, ply);
+
+        double bestEval = Double.NEGATIVE_INFINITY;
+        Move bestMove = null;
+
+        for (Move move : moves) {
+            boardState.simulateMove(move);
+            double currEval = -negamax(remainingDepth - 1, boardState, -beta, -alpha, ply + 1);
+            boardState.unsimulateMove();
+
+            if (timeUp) {
+                return 0.0;
+            }
+
+            if (currEval > bestEval) {
+                bestEval = currEval;
+                bestMove = move;
+            }
+            if (currEval > alpha) {
+                alpha = currEval;
+            }
+
+            if (alpha >= beta) {
+                if (!move.isNoisy()){
+                    storeKillerMove(move, ply);
+                }
+                break;
+            }
+        }
+
+        byte flag;
+        if (bestEval <= alphaOrig) {
+            flag = TranspositionTableZobristKey.UPPERBOUND;
+        } else if (bestEval >= beta) {
+            flag = TranspositionTableZobristKey.LOWERBOUND;
+        } else {
+            flag = TranspositionTableZobristKey.EXACT;
+        }
+
+        tt.put(key, new TranspositionTableZobristKey.Entry(bestEval, remainingDepth, flag, bestMove));
+        return bestEval;
+    }
+
+    private void storeKillerMove(Move move, int ply){
+        if (ply >= MAX_DEPTH) return;
+        if (!move.equals(killerMovesCache[ply][0])) {
+            killerMovesCache[ply][1] = killerMovesCache[ply][0];
+            killerMovesCache[ply][0] = move;
+        }
+    }
+
+    private void clearKillerMovesCache() {
+        for (int i = 0; i < MAX_DEPTH; ++i) {
+            killerMovesCache[i][0] = null;
+            killerMovesCache[i][1] = null;
+        }
+    }
+
+    private double quiescenceSearch(BoardState boardState, double alpha, double beta, int ply) {
+        if (isTimeUp()) {
+            return 0.0;
+        }
+
+        boolean inCheck = GameRules.isKingInCheck(boardState);
+        double bestEval = Double.NEGATIVE_INFINITY;
+
+        if (!inCheck) {
+            double staticEval = evaluate(boardState);
+            bestEval = staticEval;
+
+            if (bestEval >= beta) return bestEval;
+            if (bestEval > alpha) alpha = bestEval;
+        }
+
+        List<Move> movesToSearch;
+        if (inCheck) {
+            movesToSearch = MoveGenerator.generateLegalMoves(boardState, MoveGenerator.Mode.OFFICIAL);
+            if (movesToSearch.isEmpty()) {
+                return -100_000.0;
+            }
+        } else {
+            movesToSearch = MoveGenerator.generateLegalMoves(boardState, MoveGenerator.Mode.NOISY_ONLY);
+            if (movesToSearch.isEmpty()) {
+                return bestEval;
+            }
+        }
+
+        orderMoves(movesToSearch, boardState.getBoardNoCopy(), null, ply);
+
+        for (Move move : movesToSearch) {
+            boardState.simulateMove(move);
+            double eval = -quiescenceSearch(boardState, -beta, -alpha, ply + 1);
+            boardState.unsimulateMove();
+
+            if (timeUp) {
+                return 0.0;
+            }
+
+            if (eval > bestEval) {
+                bestEval = eval;
+            }
+            if (eval > alpha) {
+                alpha = eval;
+            }
+            if (alpha >= beta) {
+                break;
+            }
+        }
+
+        return bestEval;
+    }
+
+    private void orderMoves(List<Move> moves, PieceType[] board, Move ttMove, int ply) {
+        moves.sort(Comparator.comparingInt((Move m) -> getMoveScore(m, board, ttMove, ply)).reversed());
+    }
+
+    private int getMoveScore(Move move, PieceType[] board, Move ttMove, int ply) {
+        if (ttMove != null && move.equals(ttMove)) {
+            return 1_000_000;
+        }
+
+        int score = 0;
+
+        MoveType type = move.moveType();
+        if (type == MoveType.PROMOTION || type == MoveType.CAPTURE_AND_PROMOTION) {
+            int promoVal = move.pieceTypePromotion() != null
+                    ? Math.abs(move.pieceTypePromotion().getBaseValue())
+                    : 900;
+            score += 10_000 + promoVal;
+        }
+
+        PieceType attacker = board[move.from()];
+        int attackerVal = attacker != null ? Math.abs(attacker.getBaseValue()) : 100;
+
+        PieceType victim = null;
+        if (type == MoveType.EN_PASSANT_CAPTURE) {
+            victim = PieceType.WHITE_PAWN;
+        } else if (board[move.to()] != null) {
+            victim = board[move.to()];
+        }
+
+        if (victim != null) {
+            int victimVal = Math.abs(victim.getBaseValue());
+            score += 1_000 + 10 * victimVal - attackerVal;
+        }
+
+        if (ply < MAX_DEPTH){
+            if (move.equals(killerMovesCache[ply][0])) score += 900;
+            else if (move.equals(killerMovesCache[ply][1])) score += 800;
+        }
+
+
+        return score;
+    }
+
+    public double evaluate(BoardState boardState) {
+        PieceType[] board = boardState.getBoardNoCopy();
+
+        double score = 0.0;
+        double whiteMaterial = 0.0, blackMaterial = 0.0;
+
+        int whiteKingIdx = -1, blackKingIdx = -1;
+        boolean queensPresent = false;
+
+        for (int i = 0; i < 64; i++) {
+            PieceType piece = board[i];
+            if (piece == null) continue;
+
+            if (piece == PieceType.WHITE_KING) whiteKingIdx = i;
+            if (piece == PieceType.BLACK_KING) blackKingIdx = i;
+            if (piece == PieceType.WHITE_QUEEN || piece == PieceType.BLACK_QUEEN) queensPresent = true;
+
+            double pst = PieceSquareTables.getValue(piece, i);
+            if (piece == PieceType.WHITE_KING || piece == PieceType.BLACK_KING)
+                pst = 0.0;
+            double base = piece.getBaseValue() / 100.0;
+            score += piece.isWhite() ? (base + pst) : (base - pst);
+
+            if (piece.isWhite()) whiteMaterial += base;
+            else blackMaterial += -base;
+        }
+
+        // endgame
+        if (!queensPresent || (whiteMaterial < 13.0 && blackMaterial < 13.0)) {
+            score += PieceSquareTables.getValueKingEndgame(true, whiteKingIdx);
+            score -= PieceSquareTables.getValueKingEndgame(false, blackKingIdx);
+        } else {
+            score += PieceSquareTables.getValue(PieceType.WHITE_KING, whiteKingIdx);
+            score -= PieceSquareTables.getValue(PieceType.BLACK_KING, blackKingIdx);
+        }
+
+        if (whiteMaterial > blackMaterial + 2.0 && blackMaterial < 1.0) {
+            double endgameBonus = PieceSquareTables.OPPONENT_KING_ENDGAME[blackKingIdx]
+                    + 0.0714 * (14 - kingsDistance(whiteKingIdx, blackKingIdx));
+            score += endgameBonus;
+        } else if (blackMaterial > whiteMaterial + 2.0 && whiteMaterial < 1.0) {
+            double endgameBonus = PieceSquareTables.OPPONENT_KING_ENDGAME[whiteKingIdx]
+                    + 0.0714 * (14 - kingsDistance(whiteKingIdx, blackKingIdx));
+            score -= endgameBonus;
+        }
+
+        return boardState.isWhiteTurn() ? score : -score;
+    }
+
+    private static int kingsDistance(int whiteKingIdx, int blackKingIdx) {
+        return Math.abs((whiteKingIdx / 8) - (blackKingIdx / 8)) + Math.abs((whiteKingIdx % 8) - (blackKingIdx % 8));
+    }
+}

@@ -17,7 +17,7 @@ public class BotEngine {
 
     public void reset() {
         whiteBot = null;
-        blackBot = new BotV10(6);
+        blackBot = new BotV13(10);
     }
 
     public boolean isBotTurn(boolean isWhiteTurn) {

@@ -11,11 +11,14 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class Arena {
 
     private static final int MAX_PLIES = 150;
     private static final int EXTRA_RANDOM_PLIES = 2;
+    private static final Pattern DEPTH_PATTERN = Pattern.compile("\\(d=(\\d+)\\)");
 
     public static void playMatch(Supplier<ChessBot> botAFactory, Supplier<ChessBot> botBFactory, int totalGames) {
         playMatch(botAFactory, botBFactory, totalGames, 300, 0, 300, 0);
@@ -133,13 +136,13 @@ public class Arena {
                     }
                 }
 
-                if (botA instanceof BotV11 v11A && v11A.hasDepthReport()) {
-                    depthSumA.addAndGet(v11A.getDepthsSum());
-                    depthCountA.addAndGet(v11A.getNumOfSearches());
+                if (botA instanceof DepthReportingBot drbA && drbA.hasDepthReport()) {
+                    depthSumA.addAndGet(drbA.getDepthsSum());
+                    depthCountA.addAndGet(drbA.getNumOfSearches());
                 }
-                if (botB instanceof BotV11 v11B && v11B.hasDepthReport()) {
-                    depthSumB.addAndGet(v11B.getDepthsSum());
-                    depthCountB.addAndGet(v11B.getNumOfSearches());
+                if (botB instanceof DepthReportingBot drbB && drbB.hasDepthReport()) {
+                    depthSumB.addAndGet(drbB.getDepthsSum());
+                    depthCountB.addAndGet(drbB.getNumOfSearches());
                 }
             }));
         }
@@ -160,12 +163,8 @@ public class Arena {
         double avgMsA = movesA.get() > 0 ? (totalTimeA.get() / 1_000_000.0) / movesA.get() : 0;
         double avgMsB = movesB.get() > 0 ? (totalTimeB.get() / 1_000_000.0) / movesB.get() : 0;
 
-        String avgDepthA = depthCountA.get() > 0
-                ? String.format("%.2f", (double) depthSumA.get() / depthCountA.get())
-                : "N/A";
-        String avgDepthB = depthCountB.get() > 0
-                ? String.format("%.2f", (double) depthSumB.get() / depthCountB.get())
-                : "N/A";
+        String avgDepthA = formatDepthLabel(nameA, depthSumA.get(), depthCountA.get());
+        String avgDepthB = formatDepthLabel(nameB, depthSumB.get(), depthCountB.get());
 
         System.out.println("==================================================");
         System.out.printf("%s vs %s (%d games in %.1f s)%n", nameA, nameB, played, matchMs / 1000.0);
@@ -173,10 +172,19 @@ public class Arena {
                 nameA, wA, wB, d, scorePctA);
         System.out.printf("Timeouts (flags): %s = %d | %s = %d%n", nameA, flagsA.get(), nameB, flagsB.get());
         System.out.printf("Avg move time: %s = %.2f ms | %s = %.2f ms%n", nameA, avgMsA, nameB, avgMsB);
-        if (depthCountA.get() > 0 || depthCountB.get() > 0) {
-            System.out.printf("Avg depth: %s = %s | %s = %s%n", nameA, avgDepthA, nameB, avgDepthB);
-        }
+        System.out.printf("Avg depth: %s = %s | %s = %s%n", nameA, avgDepthA, nameB, avgDepthB);
         System.out.println("==================================================");
+    }
+
+    private static String formatDepthLabel(String botName, long depthSum, int depthCount) {
+        if (depthCount > 0) {
+            return String.format("%.2f", (double) depthSum / depthCount);
+        }
+        Matcher m = DEPTH_PATTERN.matcher(botName);
+        if (m.find()) {
+            return m.group(1) + " (FIXED)";
+        }
+        return "N/A";
     }
 
     public static void playEndgameMatch(

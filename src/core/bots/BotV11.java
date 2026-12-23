@@ -6,7 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 
-public class BotV11 implements ChessBot {
+public class BotV11 implements DepthReportingBot {
 
     private final int depth;
     private final int OPENING_LIMIT = 8;

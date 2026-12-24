@@ -103,6 +103,8 @@ public class BotV13 implements DepthReportingBot {
         if (legalMoves.isEmpty()) {
             throw new RuntimeException("Bot " + getName() + " does not have any moves to play");
         }
+        if (legalMoves.size() == 1)
+            return legalMoves.getFirst();
 
         clearKillerMovesCache();
 

@@ -14,11 +14,15 @@ public class GameRules {
         FIFTY_MOVE_RULE
     }
 
+    private static final int[][] knightOffsets = {{-2,-1},{-2,1},{-1,-2},{-1,2},{1,-2},{1,2},{2,-1},{2,1}};
+    private static final int[][] straightDirs = {{-1,0},{1,0},{0,-1},{0,1}};
+    private static final int[][] diagDirs = {{-1,-1},{-1,1},{1,-1},{1,1}};
+
     public static Outcome evaluateOutcome(BoardState boardState, List<Move> legalMoves) {
         if (legalMoves.isEmpty()) {
             return isKingInCheck(boardState) ? Outcome.CHECKMATE : Outcome.STALEMATE;
         }
-        if (boardState.getCurrentPositionCount() >= 3) {
+        if (threeFoldRepetition(boardState)) {
             return Outcome.THREEFOLD_REPETITION;
         }
         if (boardState.getHalfmoveClock() >= 100) {
@@ -30,6 +34,26 @@ public class GameRules {
         if (boardState.getWhiteNanos() <= 0 || boardState.getBlackNanos() <= 0)
             return Outcome.TIMEOUT;
         return null;
+    }
+
+    private static boolean threeFoldRepetition(BoardState boardState) {
+
+        int plyIndex = boardState.getPlyIndex();
+        int halfMoveClock = boardState.getHalfmoveClock();
+        if (halfMoveClock < 8 || plyIndex < 9) return false;
+
+        long[] keyHistory = boardState.getKeyHistory();
+        int currentIdx = plyIndex - 1;
+        long targetKey = keyHistory[currentIdx];
+        int limit = Math.max(0, currentIdx - halfMoveClock);
+
+        int count = 1;
+        for (int i = currentIdx - 2; i >= limit; i -= 2) {
+            if (keyHistory[i] == targetKey) {
+                if (++count >= 3) return true;
+            }
+        }
+        return false;
     }
 
     public static boolean insufficientMaterial(PieceType[] board){
@@ -97,7 +121,6 @@ public class GameRules {
 
         // Knights
         PieceType enemyKnight = byWhite ? PieceType.WHITE_KNIGHT : PieceType.BLACK_KNIGHT;
-        int[][] knightOffsets = {{-2,-1},{-2,1},{-1,-2},{-1,2},{1,-2},{1,2},{2,-1},{2,1}};
         for (int[] d : knightOffsets) {
             int nr = r + d[0], nc = c + d[1];
             if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && board[nr * 8 + nc] == enemyKnight) {
@@ -120,7 +143,6 @@ public class GameRules {
         // Rooks and Queen (files)
         PieceType enemyRook = byWhite ? PieceType.WHITE_ROOK : PieceType.BLACK_ROOK;
         PieceType enemyQueen = byWhite ? PieceType.WHITE_QUEEN : PieceType.BLACK_QUEEN;
-        int[][] straightDirs = {{-1,0},{1,0},{0,-1},{0,1}};
         for (int[] d : straightDirs) {
             int nr = r + d[0], nc = c + d[1];
             while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
@@ -136,7 +158,6 @@ public class GameRules {
 
         // Bishops and Queen (diagonals)
         PieceType enemyBishop = byWhite ? PieceType.WHITE_BISHOP : PieceType.BLACK_BISHOP;
-        int[][] diagDirs = {{-1,-1},{-1,1},{1,-1},{1,1}};
         for (int[] d : diagDirs) {
             int nr = r + d[0], nc = c + d[1];
             while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {

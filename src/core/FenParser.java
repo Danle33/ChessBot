@@ -54,7 +54,7 @@ public class FenParser {
 
 
     static {
-        FEN_BEGIN = "rnb1kbnr/pppp1ppp/5q2/4p3/4P3/5Q2/PPPP1PPP/RNB1KBNR w KQkq - 2 3";
+        //FEN_BEGIN = "rnb1kbnr/pppp1ppp/5q2/4p3/4P3/5Q2/PPPP1PPP/RNB1KBNR w KQkq - 2 3";
     }
 
     public static void load(BoardState boardState, String fen) {

@@ -4,12 +4,8 @@ import Driver.Controller;
 import core.GameRules.Outcome;
 
 import javax.swing.*;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import javax.swing.Timer;
+import java.util.*;
 
 import static core.Utils.idx;
 
@@ -29,7 +25,9 @@ public class BoardState {
     private boolean botThinking = false;
 
     private int halfmoveClock = 0;
-    private Map<Long, Integer> positionCountsZobrist = new HashMap<>();
+    //private Map<Long, Integer> positionCountsZobrist = new HashMap<>();
+    private long[] keyHistory = new long[512];
+    private int plyIndex = 0;
     private List<Move> moveHistory = new ArrayList<>();
     private long currentPositionKey;
 
@@ -43,7 +41,7 @@ public class BoardState {
 
     private long lastTickNanos = -1L;
 
-    private final javax.swing.Timer clockTimer = new Timer(100, e -> tickClock());
+    private final Timer clockTimer = new Timer(100, e -> tickClock());
 
     private record SimSnapshot(
             PieceType[] board,
@@ -94,7 +92,7 @@ public class BoardState {
         this.simStack.clear();
         this.moveHistory.clear();
 
-        this.positionCountsZobrist.clear();
+        plyIndex = 0;
         this.currentPositionKey = getPositionKeyZobrist();
         recordCurrentPosition();
 
@@ -248,7 +246,8 @@ public class BoardState {
         }
 
         if (halfmoveClock == 0) {
-            positionCountsZobrist.clear();
+            keyHistory[0] = currentPositionKey;
+            plyIndex = 1;
         }
 
         outcome = GameRules.evaluateOutcome(this, legalMoves);
@@ -277,7 +276,8 @@ public class BoardState {
         copy.outcome = this.outcome;
         copy.legalMoves = new ArrayList<>(this.legalMoves);
         copy.halfmoveClock = this.halfmoveClock;
-        copy.positionCountsZobrist = new HashMap<>(this.positionCountsZobrist);
+        copy.keyHistory = this.keyHistory.clone();
+        copy.plyIndex = this.plyIndex;
         copy.moveHistory = new ArrayList<>(this.moveHistory);
         copy.currentPositionKey = this.currentPositionKey;
 
@@ -295,7 +295,7 @@ public class BoardState {
         botThinking = true;
         BoardState searchCopy = copyForSearch();
 
-        new javax.swing.SwingWorker<Move, Void>() {
+        new SwingWorker<Move, Void>() {
             @Override
             protected Move doInBackground() {
                 return botEngine.fetchMove(searchCopy);
@@ -372,15 +372,11 @@ public class BoardState {
     }
 
     private void recordCurrentPosition() {
-        positionCountsZobrist.merge(currentPositionKey, 1, Integer::sum);
+        keyHistory[plyIndex++] = currentPositionKey;
     }
 
     private void unrecordCurrentPosition() {
-        positionCountsZobrist.merge(currentPositionKey, -1, Integer::sum);
-    }
-
-    public int getCurrentPositionCount() {
-        return positionCountsZobrist.getOrDefault(currentPositionKey, 0);
+        --plyIndex;
     }
 
     public String getPositionKeyString() {
@@ -535,6 +531,9 @@ public class BoardState {
     public int getHalfmoveClock() { return halfmoveClock; }
     public List<Move> getMoveHistory() { return moveHistory; }
     public long getCurrentPositionKey() { return currentPositionKey; }
+    public int getPlyIndex() { return plyIndex; }
+
+    public long[] getKeyHistory() { return keyHistory; }
 
     public long getWhiteNanos() { return whiteNanos; }
     public void setWhiteNanos(long whiteNanos) { this.whiteNanos = whiteNanos; }

@@ -103,7 +103,7 @@ public class GameRules {
     }
 
     public static boolean isKingInCheck(BoardState boardState) {
-        int kingIdx = boardState.findKingIdx(true);
+        int kingIdx = boardState.isWhiteTurn() ? boardState.getWhiteKingIdx() : boardState.getBlackKingIdx();
         return isSquareAttacked(boardState.getBoardNoCopy(), kingIdx, !boardState.isWhiteTurn());
     }
 

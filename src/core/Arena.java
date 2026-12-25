@@ -214,7 +214,7 @@ public class Arena {
                 int plies = 0;
                 while (!bs.terminalPosition() && plies < 100) {
                     ChessBot current = bs.isWhiteTurn() ? white : black;
-                    bs.playMove(current.chooseMove(bs), false);
+                    bs.playMove(current.chooseMove(bs));
                     plies++;
                 }
 
@@ -248,7 +248,7 @@ public class Arena {
         for (OpeningBook.BookMove bm : line) {
             Move legal = OpeningBook.convertToLegalMove(bm, bs);
             if (legal == null) break;
-            bs.playMove(legal, false);
+            bs.playMove(legal);
         }
 
         if (EXTRA_RANDOM_PLIES > 0) {
@@ -256,7 +256,7 @@ public class Arena {
             for (int i = 0; i < EXTRA_RANDOM_PLIES; i++) {
                 List<Move> moves = bs.getLegalMoves();
                 if (moves.isEmpty()) break;
-                bs.playMove(moves.get(rng.nextInt(moves.size())), false);
+                bs.playMove(moves.get(rng.nextInt(moves.size())));
             }
         }
 

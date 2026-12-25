@@ -40,12 +40,12 @@ public class ChessFrame extends JFrame {
     private final JLabel topClockLabel;
     private final JLabel bottomClockLabel;
 
-    private final JLabel topEvalLabel;
-    private final JLabel bottomEvalLabel;
+    private final JLabel topReportLabel;
+    private final JLabel bottomReportLabel;
     private final JTextArea fenTextArea;
 
-    private double lastWhiteEval = 0;
-    private double lastBlackEval = 0;
+    private String whiteReport = "/";
+    private String blackReport = "/";
     private boolean flipped = false;
 
     public ChessFrame(AssetStore assets, Controller controller) {
@@ -55,7 +55,7 @@ public class ChessFrame extends JFrame {
 
         Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
         int targetHeight = (int) (screenSize.height * 0.88);
-        int targetWidth = (int) (targetHeight * 1.22);
+        int targetWidth = (int) (targetHeight * 1.30);
 
         setSize(targetWidth, targetHeight);
         setMinimumSize(new Dimension(620, 560));
@@ -72,8 +72,8 @@ public class ChessFrame extends JFrame {
         topClockLabel = createClockLabel("--:--");
         bottomClockLabel = createClockLabel("--:--");
 
-        topEvalLabel = createEvalLabel("+0.0");
-        bottomEvalLabel = createEvalLabel("+0.0");
+        topReportLabel = createReportLabel(blackReport);
+        bottomReportLabel = createReportLabel(whiteReport);
         fenTextArea = createFenArea("FEN: " + controller.getBoardState().getFen());
 
         JPanel infoCenterPanel = new JPanel();
@@ -83,17 +83,17 @@ public class ChessFrame extends JFrame {
         infoCenterPanel.setBorder(BorderFactory.createEmptyBorder(12, 0, 12, 0));
 
         infoCenterPanel.add(Box.createVerticalGlue());
-        infoCenterPanel.add(topEvalLabel);
+        infoCenterPanel.add(topReportLabel);
         infoCenterPanel.add(Box.createVerticalStrut(12));
         infoCenterPanel.add(fenTextArea);
         infoCenterPanel.add(Box.createVerticalStrut(12));
-        infoCenterPanel.add(bottomEvalLabel);
+        infoCenterPanel.add(bottomReportLabel);
         infoCenterPanel.add(Box.createVerticalGlue());
 
         JPanel sidePanel = new JPanel(new BorderLayout());
         sidePanel.setBackground(Color.DARK_GRAY);
         sidePanel.setOpaque(true);
-        sidePanel.setPreferredSize(new Dimension(210, 0));
+        sidePanel.setPreferredSize(new Dimension(300, 0));
         sidePanel.add(topClockLabel, BorderLayout.NORTH);
         sidePanel.add(infoCenterPanel, BorderLayout.CENTER);
         sidePanel.add(bottomClockLabel, BorderLayout.SOUTH);
@@ -121,13 +121,13 @@ public class ChessFrame extends JFrame {
         controller.setBoardPanel(boardPanel);
 
         updateClocks();
-        refreshEvalLabels();
+        refreshReportLabels();
     }
 
     public void flip() {
         flipped = !flipped;
         updateClocks();
-        refreshEvalLabels();
+        refreshReportLabels();
     }
 
     private JLabel createClockLabel(String initialText) {
@@ -138,21 +138,21 @@ public class ChessFrame extends JFrame {
         return label;
     }
 
-    private JLabel createEvalLabel(String initialText) {
+    private JLabel createReportLabel(String initialText) {
         JLabel label = new JLabel(initialText, SwingConstants.CENTER);
-        label.setFont(new Font(Font.MONOSPACED, Font.BOLD, 15));
+        label.setFont(new Font(Font.MONOSPACED, Font.BOLD, 16));
         label.setForeground(TEXT_LIGHT);
         label.setBackground(PANEL_CARD_BG);
         label.setOpaque(true);
         label.setBorder(INFO_BORDER);
         label.setAlignmentX(Component.CENTER_ALIGNMENT);
-        label.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+        label.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
         return label;
     }
 
     private JTextArea createFenArea(String initialText) {
         JTextArea area = new JTextArea(initialText);
-        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 15));
+        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 18));
         area.setForeground(TEXT_LIGHT);
         area.setBackground(PANEL_CARD_BG);
         area.setEditable(false);
@@ -160,7 +160,7 @@ public class ChessFrame extends JFrame {
         area.setWrapStyleWord(false);
         area.setBorder(INFO_BORDER);
         area.setAlignmentX(Component.CENTER_ALIGNMENT);
-        area.setMaximumSize(new Dimension(Integer.MAX_VALUE, 110));
+        area.setMaximumSize(new Dimension(Integer.MAX_VALUE, 160));
         return area;
     }
 
@@ -179,30 +179,48 @@ public class ChessFrame extends JFrame {
         fenTextArea.setText("FEN: " + fen);
     }
 
-    public void setEvaluations(double whiteEval, double blackEval) {
-        this.lastWhiteEval = whiteEval;
-        this.lastBlackEval = blackEval;
-        refreshEvalLabels();
+    public static String formatReport(double eval, int depth) {
+        return String.format(Locale.US, "Eval = %+.1f, depth = %d", eval, depth);
     }
 
-    public void setLastWhiteEval(double whiteEval) { this.lastWhiteEval = whiteEval; refreshEvalLabels();}
-    public void setLastBlackEval(double blackEval) { this.lastBlackEval = blackEval; refreshEvalLabels();}
-
-    private void refreshEvalLabels() {
-        String whiteText = formatEval(lastWhiteEval);
-        String blackText = formatEval(lastBlackEval);
-
-        if (flipped) {
-            topEvalLabel.setText(whiteText);
-            bottomEvalLabel.setText(blackText);
+    public void setReport(boolean isWhite, double eval, int depth) {
+        if (isWhite) {
+            setWhiteReport(eval, depth);
         } else {
-            topEvalLabel.setText(blackText);
-            bottomEvalLabel.setText(whiteText);
+            setBlackReport(eval, depth);
         }
     }
 
-    private static String formatEval(double eval) {
-        return String.format(Locale.US, "%+.1f", eval);
+    public void setWhiteReport(double eval, int depth) {
+        this.whiteReport = formatReport(eval, depth);
+        refreshReportLabels();
+    }
+
+    public void setBlackReport(double eval, int depth) {
+        this.blackReport = formatReport(eval, depth);
+        refreshReportLabels();
+    }
+
+    public void setReports(String whiteReport, String blackReport) {
+        this.whiteReport = whiteReport;
+        this.blackReport = blackReport;
+        refreshReportLabels();
+    }
+
+    public void resetReports() {
+        this.whiteReport = "/";
+        this.blackReport = "/";
+        refreshReportLabels();
+    }
+
+    private void refreshReportLabels() {
+        if (flipped) {
+            topReportLabel.setText(whiteReport);
+            bottomReportLabel.setText(blackReport);
+        } else {
+            topReportLabel.setText(blackReport);
+            bottomReportLabel.setText(whiteReport);
+        }
     }
 
     public void updateClocks() {

@@ -171,8 +171,11 @@ public class BotV13 implements DepthReportingBot {
             tt.put(rootKey, new TranspositionTableZobristKey.Entry(
                     bestEvalID, IDdepth, TranspositionTableZobristKey.EXACT, bestMove));
 
-            evalListener.onEvalUpdate(boardState.isWhiteTurn(),
-                    boardState.isWhiteTurn() ? bestEvalID : -bestEvalID);
+            if (evalListener != null) {
+                evalListener.onEvalUpdate(boardState.isWhiteTurn(),
+                        boardState.isWhiteTurn() ? bestEvalID : -bestEvalID,
+                        IDdepth);
+            }
         }
 
         if (completedDepth > 0) {

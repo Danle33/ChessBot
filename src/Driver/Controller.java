@@ -48,19 +48,20 @@ public class Controller {
 
     public void reset(){
         botEngine.reset();
-        boardState.reset();
-        boardPanel.resetBoard();
 
-        EvalListener listener = (isWhite, eval) -> SwingUtilities.invokeLater(() -> {
+        EvalListener listener = (isWhite, eval, depth) -> SwingUtilities.invokeLater(() -> {
             if (chessFrame == null) return;
             if (isWhite) {
-                chessFrame.setLastWhiteEval(eval);
+                chessFrame.setWhiteReport(eval, depth);
             } else {
-                chessFrame.setLastBlackEval(eval);
+                chessFrame.setBlackReport(eval, depth);
             }
         });
 
         botEngine.setEvalListeners(listener);
+
+        boardState.reset();
+        boardPanel.resetBoard();
     }
 
     public void flip(){

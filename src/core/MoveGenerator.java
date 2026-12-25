@@ -88,7 +88,7 @@ public class MoveGenerator {
 
         for (Move pseudoMove : pseudoLegalMoves) {
             boardState.simulateMove(pseudoMove);
-            int kingIdx = boardState.findKingIdx(false); // simulate() made a turn, so false is current player
+            int kingIdx = boardState.isWhiteTurn() ? boardState.getBlackKingIdx() : boardState.getWhiteKingIdx(); // note that simulate move switched sides
             if (!GameRules.isSquareAttacked(boardState.getBoardNoCopy(), kingIdx, boardState.isWhiteTurn())) {
                 legalMoves.add(pseudoMove);
             }

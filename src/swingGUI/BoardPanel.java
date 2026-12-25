@@ -132,7 +132,7 @@ public class BoardPanel extends JPanel {
                                 }
                             }
 
-                            boardState.playMove(chosenMove, false);
+                            boardState.playMove(chosenMove);
                             availableMoves = null;
                             board = boardState.getBoard();
 

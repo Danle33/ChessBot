@@ -12,10 +12,10 @@ public class ArenaTests {
                 () -> new BotV13(8),
                 () -> new BotV12(8),
                 10,
-                120,
-                1,
-                120,
-                1
+                15,
+                0,
+                15,
+                0
         );
     }
 }

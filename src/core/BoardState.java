@@ -19,13 +19,13 @@ public class BoardState {
     private boolean[] hasMoved = new boolean[64];
     private int enPassantIdx = -1;
     private boolean isWhiteTurn = true;
+    private int whiteKingIdx = -1, blackKingIdx = -1;
 
     private Outcome outcome = null;
 
     private boolean botThinking = false;
 
     private int halfmoveClock = 0;
-    //private Map<Long, Integer> positionCountsZobrist = new HashMap<>();
     private long[] keyHistory = new long[512];
     private int plyIndex = 0;
     private List<Move> moveHistory = new ArrayList<>();
@@ -70,15 +70,17 @@ public class BoardState {
         whiteNanos = initialWhiteNanos;
         blackNanos = initialBlackNanos;
         loadFromFen(FenParser.FEN_BEGIN);
-        currentPositionKey = getPositionKeyZobrist();
 
         lastTickNanos = System.nanoTime();
         clockTimer.start();
         notifyClockUpdate();
 
         SwingUtilities.invokeLater(() -> {
-            controller.getChessFrame().setFenText(getFen());
-            controller.getChessFrame().setEvaluations(0, 0);
+            if (controller != null && controller.getChessFrame() != null){
+                controller.getChessFrame().setFenText(getFen());
+                controller.getChessFrame().setReports("/", "/");
+            }
+
         });
 
 
@@ -89,7 +91,6 @@ public class BoardState {
 
     public void loadFromFen(String fen) {
         FenParser.load(this, fen);
-        currentPositionKey = getPositionKeyZobrist();
     }
 
     public String getFen() {
@@ -109,6 +110,9 @@ public class BoardState {
         plyIndex = 0;
         this.currentPositionKey = getPositionKeyZobrist();
         recordCurrentPosition();
+
+        whiteKingIdx = findKingIdx(true);
+        blackKingIdx = findKingIdx(false);
 
         this.legalMoves = generateLegalMoves();
         this.outcome = GameRules.evaluateOutcome(this, legalMoves);
@@ -133,6 +137,7 @@ public class BoardState {
     }
 
     public void playMove(Move move, boolean simulation) {
+        // Todo: update king idx positions
         if (!simulation) {
             applyMoveClock();
         }
@@ -258,8 +263,9 @@ public class BoardState {
         if (simulation) return;
 
         SwingUtilities.invokeLater(() -> {
-            controller.getChessFrame().setFenText(getFen());
-            controller.getChessFrame().setEvaluations(0, 0);
+            if (controller != null && controller.getChessFrame() != null){
+                controller.getChessFrame().setFenText(getFen());
+            }
         });
 
         legalMoves = generateLegalMoves();
@@ -306,6 +312,8 @@ public class BoardState {
         copy.plyIndex = this.plyIndex;
         copy.moveHistory = new ArrayList<>(this.moveHistory);
         copy.currentPositionKey = this.currentPositionKey;
+        copy.whiteKingIdx = this.whiteKingIdx;
+        copy.blackKingIdx = this.blackKingIdx;
 
         copy.whiteNanos = this.whiteNanos;
         copy.blackNanos = this.blackNanos;
@@ -333,7 +341,7 @@ public class BoardState {
                 try {
                     Move bestMove = get();
                     if (bestMove != null && !terminalPosition()) {
-                        playMove(bestMove, false);
+                        playMove(bestMove);
                     }
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -429,7 +437,7 @@ public class BoardState {
         return Zobrist.getPositionKey(this);
     }
 
-    public int findKingIdx(boolean currentPlayer) {
+    private int findKingIdx(boolean currentPlayer) {
         PieceType targetKing = isWhiteTurn ? PieceType.WHITE_KING : PieceType.BLACK_KING;
         if (!currentPlayer)
             targetKing = isWhiteTurn ? PieceType.BLACK_KING : PieceType.WHITE_KING;
@@ -546,7 +554,7 @@ public class BoardState {
         }
     }
 
-    // --- Getters & Setters ---
+    // Getters and setters
 
     public PieceType[] getBoard() { return board.clone(); }
     public PieceType[] getBoardNoCopy() { return board; }
@@ -575,4 +583,7 @@ public class BoardState {
 
     public Controller getController() {return controller;}
     public void setController(Controller controller) {this.controller = controller;}
+
+    public int getWhiteKingIdx() {return whiteKingIdx;}
+    public int getBlackKingIdx() {return blackKingIdx;}
 }

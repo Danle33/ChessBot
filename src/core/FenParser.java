@@ -140,4 +140,87 @@ public class FenParser {
             default -> throw new IllegalArgumentException("Unknown FEN character: " + c);
         };
     }
+
+    public static String getFen(BoardState boardState) {
+        PieceType[] board = boardState.getBoardNoCopy();
+        boolean[] hasMoved = boardState.getHasMoved();
+        StringBuilder sb = new StringBuilder(80);
+
+        for (int r = 0; r < 8; r++) {
+            int empty = 0;
+            for (int c = 0; c < 8; c++) {
+                PieceType p = board[r * 8 + c];
+                if (p == null) {
+                    empty++;
+                } else {
+                    if (empty > 0) {
+                        sb.append(empty);
+                        empty = 0;
+                    }
+                    sb.append(pieceToFenChar(p));
+                }
+            }
+            if (empty > 0) {
+                sb.append(empty);
+            }
+            if (r < 7) {
+                sb.append('/');
+            }
+        }
+
+        sb.append(' ').append(boardState.isWhiteTurn() ? 'w' : 'b').append(' ');
+
+        int castlingStart = sb.length();
+        if (board[idx(7, 4)] == PieceType.WHITE_KING && board[idx(7, 7)] == PieceType.WHITE_ROOK
+                && !hasMoved[idx(7, 4)] && !hasMoved[idx(7, 7)]) {
+            sb.append('K');
+        }
+        if (board[idx(7, 4)] == PieceType.WHITE_KING && board[idx(7, 0)] == PieceType.WHITE_ROOK
+                && !hasMoved[idx(7, 4)] && !hasMoved[idx(7, 0)]) {
+            sb.append('Q');
+        }
+        if (board[idx(0, 4)] == PieceType.BLACK_KING && board[idx(0, 7)] == PieceType.BLACK_ROOK
+                && !hasMoved[idx(0, 4)] && !hasMoved[idx(0, 7)]) {
+            sb.append('k');
+        }
+        if (board[idx(0, 4)] == PieceType.BLACK_KING && board[idx(0, 0)] == PieceType.BLACK_ROOK
+                && !hasMoved[idx(0, 4)] && !hasMoved[idx(0, 0)]) {
+            sb.append('q');
+        }
+        if (sb.length() == castlingStart) {
+            sb.append('-');
+        }
+
+        sb.append(' ');
+        int enPassantIdx = boardState.getEnPassantIdx();
+        if (enPassantIdx == -1) {
+            sb.append('-');
+        } else {
+            char file = (char) ('a' + (enPassantIdx % 8));
+            int rank = 8 - (enPassantIdx / 8);
+            sb.append(file).append(rank);
+        }
+
+        int fullmoveNumber = 1 + (boardState.getMoveHistory().size() / 2);
+        sb.append(' ').append(boardState.getHalfmoveClock()).append(' ').append(fullmoveNumber);
+
+        return sb.toString();
+    }
+
+    private static char pieceToFenChar(PieceType p) {
+        return switch (p) {
+            case WHITE_PAWN -> 'P';
+            case WHITE_KNIGHT -> 'N';
+            case WHITE_BISHOP -> 'B';
+            case WHITE_ROOK -> 'R';
+            case WHITE_QUEEN -> 'Q';
+            case WHITE_KING -> 'K';
+            case BLACK_PAWN -> 'p';
+            case BLACK_KNIGHT -> 'n';
+            case BLACK_BISHOP -> 'b';
+            case BLACK_ROOK -> 'r';
+            case BLACK_QUEEN -> 'q';
+            case BLACK_KING -> 'k';
+        };
+    }
 }

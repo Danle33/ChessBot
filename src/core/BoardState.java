@@ -62,6 +62,10 @@ public class BoardState {
     }
 
     public void reset() {
+        if (botThinking){
+            System.out.println("Bot is still thinking, restart the app to reset");
+            return;
+        }
         clockTimer.stop();
         whiteNanos = initialWhiteNanos;
         blackNanos = initialBlackNanos;
@@ -72,6 +76,12 @@ public class BoardState {
         clockTimer.start();
         notifyClockUpdate();
 
+        SwingUtilities.invokeLater(() -> {
+            controller.getChessFrame().setFenText(getFen());
+            controller.getChessFrame().setEvaluations(0, 0);
+        });
+
+
         if (!terminalPosition() && botEngine != null && isBotTurn()) {
             requestBotMove();
         }
@@ -80,6 +90,10 @@ public class BoardState {
     public void loadFromFen(String fen) {
         FenParser.load(this, fen);
         currentPositionKey = getPositionKeyZobrist();
+    }
+
+    public String getFen() {
+        return FenParser.getFen(this);
     }
 
     void applyParsedState(PieceType[] board, boolean[] hasMoved, int enPassantIdx, boolean isWhiteTurn, int halfmoveClock) {
@@ -112,6 +126,10 @@ public class BoardState {
             }
         }
         return wantedMoves;
+    }
+
+    public void playMove(Move move){
+        playMove(move, false);
     }
 
     public void playMove(Move move, boolean simulation) {
@@ -239,10 +257,18 @@ public class BoardState {
         recordCurrentPosition();
         if (simulation) return;
 
+        SwingUtilities.invokeLater(() -> {
+            controller.getChessFrame().setFenText(getFen());
+            controller.getChessFrame().setEvaluations(0, 0);
+        });
+
         legalMoves = generateLegalMoves();
 
         if (controller != null && controller.getBoardPanel() != null) {
-            controller.getBoardPanel().fetchBoard();
+            SwingUtilities.invokeLater(() -> {
+                controller.getBoardPanel().fetchBoard();
+            });
+
         }
 
         if (halfmoveClock == 0) {
@@ -513,7 +539,10 @@ public class BoardState {
 
     private void notifyClockUpdate() {
         if (controller != null && controller.getChessFrame() != null) {
-            controller.getChessFrame().updateClocks();
+            SwingUtilities.invokeLater(() -> {
+                controller.getChessFrame().updateClocks();
+            });
+
         }
     }
 
@@ -543,4 +572,7 @@ public class BoardState {
     public void setWhiteIncrementNanos(long whiteIncrementNanos) { this.whiteIncrementNanos = whiteIncrementNanos; }
     public long getBlackIncrementNanos() { return blackIncrementNanos; }
     public void setBlackIncrementNanos(long blackIncrementNanos) { this.blackIncrementNanos = blackIncrementNanos; }
+
+    public Controller getController() {return controller;}
+    public void setController(Controller controller) {this.controller = controller;}
 }

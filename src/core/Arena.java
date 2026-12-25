@@ -107,7 +107,7 @@ public class Arena {
                             break;
                         }
 
-                        bs.playMove(move, false);
+                        bs.playMove(move);
                         bs.addIncrement(whiteTurn);
                         plies++;
                     }

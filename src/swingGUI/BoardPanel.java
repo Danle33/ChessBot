@@ -98,7 +98,7 @@ public class BoardPanel extends JPanel {
 
                     if (wantedMoves != null && !wantedMoves.isEmpty()) {
                         if (wantedMoves.size() == 1){
-                            boardState.playMove(wantedMoves.getFirst(), false);
+                            boardState.playMove(wantedMoves.getFirst());
                             availableMoves = null;
                             board = boardState.getBoard();
                         }

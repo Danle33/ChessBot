@@ -22,6 +22,13 @@ public class BotV13 implements DepthReportingBot {
     private int depthsSum = 0;
     private int numOfSearches = 0;
 
+    private double currEval = 0;
+
+    private EvalListener evalListener;
+
+    @Override
+    public void setEvalListener(EvalListener evalListener) {this.evalListener = evalListener;}
+
     public BotV13(int depth) {
         this.maxSearchDepth = depth;
         clearKillerMovesCache();
@@ -163,6 +170,9 @@ public class BotV13 implements DepthReportingBot {
             completedDepth = IDdepth;
             tt.put(rootKey, new TranspositionTableZobristKey.Entry(
                     bestEvalID, IDdepth, TranspositionTableZobristKey.EXACT, bestMove));
+
+            evalListener.onEvalUpdate(boardState.isWhiteTurn(),
+                    boardState.isWhiteTurn() ? bestEvalID : -bestEvalID);
         }
 
         if (completedDepth > 0) {

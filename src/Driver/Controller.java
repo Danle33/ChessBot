@@ -2,8 +2,11 @@ package Driver;
 
 import core.BoardState;
 import core.BotEngine;
+import core.EvalListener;
 import swingGUI.BoardPanel;
 import swingGUI.ChessFrame;
+
+import javax.swing.*;
 
 public class Controller {
     private BotEngine botEngine;
@@ -47,6 +50,17 @@ public class Controller {
         botEngine.reset();
         boardState.reset();
         boardPanel.resetBoard();
+
+        EvalListener listener = (isWhite, eval) -> SwingUtilities.invokeLater(() -> {
+            if (chessFrame == null) return;
+            if (isWhite) {
+                chessFrame.setLastWhiteEval(eval);
+            } else {
+                chessFrame.setLastBlackEval(eval);
+            }
+        });
+
+        botEngine.setEvalListeners(listener);
     }
 
     public void flip(){

@@ -16,16 +16,12 @@ public class BotEngine {
     }
 
     public void reset() {
-        whiteBot = null;
         blackBot = new BotV13(10);
+        whiteBot = null;
     }
 
     public boolean isBotTurn(boolean isWhiteTurn) {
         return isWhiteTurn ? (whiteBot != null) : (blackBot != null);
-    }
-
-    public boolean isBotVsBot() {
-        return whiteBot != null && blackBot != null;
     }
 
     public Move fetchMove(BoardState boardState) {
@@ -38,4 +34,14 @@ public class BotEngine {
 
     public void setWhiteBot(ChessBot whiteBot) { this.whiteBot = whiteBot; }
     public void setBlackBot(ChessBot blackBot) { this.blackBot = blackBot; }
+
+    public ChessBot getWhiteBot() {return whiteBot;}
+    public ChessBot getBlackBot() {return blackBot;}
+
+    public void setEvalListeners(EvalListener evalListener) {
+        if (whiteBot != null)
+            whiteBot.setEvalListener(evalListener);
+        if (blackBot != null)
+            blackBot.setEvalListener(evalListener);
+    }
 }

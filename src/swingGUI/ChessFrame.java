@@ -6,6 +6,7 @@ import core.BoardState;
 import javax.swing.*;
 import javax.swing.border.Border;
 import java.awt.*;
+import java.util.Locale;
 
 public class ChessFrame extends JFrame {
 
@@ -19,6 +20,9 @@ public class ChessFrame extends JFrame {
     private static final Color BLACK_INACTIVE_BG = new Color(65, 65, 65);
     private static final Color BLACK_INACTIVE_FG = new Color(150, 150, 150);
 
+    private static final Color PANEL_CARD_BG = new Color(45, 45, 45);
+    private static final Color TEXT_LIGHT = new Color(225, 225, 225);
+
     private static final Border ACTIVE_BORDER = BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(new Color(80, 200, 120), 3),
             BorderFactory.createEmptyBorder(7, 9, 7, 9)
@@ -27,10 +31,21 @@ public class ChessFrame extends JFrame {
             BorderFactory.createLineBorder(Color.DARK_GRAY, 3),
             BorderFactory.createEmptyBorder(7, 9, 7, 9)
     );
+    private static final Border INFO_BORDER = BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(90, 90, 90), 1),
+            BorderFactory.createEmptyBorder(6, 8, 6, 8)
+    );
 
     private final Controller controller;
     private final JLabel topClockLabel;
     private final JLabel bottomClockLabel;
+
+    private final JLabel topEvalLabel;
+    private final JLabel bottomEvalLabel;
+    private final JTextArea fenTextArea;
+
+    private double lastWhiteEval = 0;
+    private double lastBlackEval = 0;
     private boolean flipped = false;
 
     public ChessFrame(AssetStore assets, Controller controller) {
@@ -40,10 +55,10 @@ public class ChessFrame extends JFrame {
 
         Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
         int targetHeight = (int) (screenSize.height * 0.88);
-        int targetWidth = (int) (targetHeight * 1.15);
+        int targetWidth = (int) (targetHeight * 1.22);
 
         setSize(targetWidth, targetHeight);
-        setMinimumSize(new Dimension(520, 560));
+        setMinimumSize(new Dimension(620, 560));
         setLocationRelativeTo(null);
 
         JPanel root = new JPanel(new BorderLayout(10, 10));
@@ -57,14 +72,33 @@ public class ChessFrame extends JFrame {
         topClockLabel = createClockLabel("--:--");
         bottomClockLabel = createClockLabel("--:--");
 
-        JPanel clocksPanel = new JPanel(new BorderLayout());
-        clocksPanel.setBackground(Color.DARK_GRAY);
-        clocksPanel.setOpaque(true);
-        clocksPanel.setPreferredSize(new Dimension(130, 0));
-        clocksPanel.add(topClockLabel, BorderLayout.NORTH);
-        clocksPanel.add(bottomClockLabel, BorderLayout.SOUTH);
+        topEvalLabel = createEvalLabel("+0.0");
+        bottomEvalLabel = createEvalLabel("+0.0");
+        fenTextArea = createFenArea("FEN: " + controller.getBoardState().getFen());
 
-        root.add(clocksPanel, BorderLayout.EAST);
+        JPanel infoCenterPanel = new JPanel();
+        infoCenterPanel.setLayout(new BoxLayout(infoCenterPanel, BoxLayout.Y_AXIS));
+        infoCenterPanel.setBackground(Color.DARK_GRAY);
+        infoCenterPanel.setOpaque(true);
+        infoCenterPanel.setBorder(BorderFactory.createEmptyBorder(12, 0, 12, 0));
+
+        infoCenterPanel.add(Box.createVerticalGlue());
+        infoCenterPanel.add(topEvalLabel);
+        infoCenterPanel.add(Box.createVerticalStrut(12));
+        infoCenterPanel.add(fenTextArea);
+        infoCenterPanel.add(Box.createVerticalStrut(12));
+        infoCenterPanel.add(bottomEvalLabel);
+        infoCenterPanel.add(Box.createVerticalGlue());
+
+        JPanel sidePanel = new JPanel(new BorderLayout());
+        sidePanel.setBackground(Color.DARK_GRAY);
+        sidePanel.setOpaque(true);
+        sidePanel.setPreferredSize(new Dimension(210, 0));
+        sidePanel.add(topClockLabel, BorderLayout.NORTH);
+        sidePanel.add(infoCenterPanel, BorderLayout.CENTER);
+        sidePanel.add(bottomClockLabel, BorderLayout.SOUTH);
+
+        root.add(sidePanel, BorderLayout.EAST);
 
         JButton switchSidesBtn = new JButton("Flip");
         switchSidesBtn.setFont(switchSidesBtn.getFont().deriveFont(Font.BOLD, 18f));
@@ -87,11 +121,13 @@ public class ChessFrame extends JFrame {
         controller.setBoardPanel(boardPanel);
 
         updateClocks();
+        refreshEvalLabels();
     }
 
     public void flip() {
         flipped = !flipped;
         updateClocks();
+        refreshEvalLabels();
     }
 
     private JLabel createClockLabel(String initialText) {
@@ -100,6 +136,32 @@ public class ChessFrame extends JFrame {
         label.setOpaque(true);
         label.setBorder(INACTIVE_BORDER);
         return label;
+    }
+
+    private JLabel createEvalLabel(String initialText) {
+        JLabel label = new JLabel(initialText, SwingConstants.CENTER);
+        label.setFont(new Font(Font.MONOSPACED, Font.BOLD, 15));
+        label.setForeground(TEXT_LIGHT);
+        label.setBackground(PANEL_CARD_BG);
+        label.setOpaque(true);
+        label.setBorder(INFO_BORDER);
+        label.setAlignmentX(Component.CENTER_ALIGNMENT);
+        label.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+        return label;
+    }
+
+    private JTextArea createFenArea(String initialText) {
+        JTextArea area = new JTextArea(initialText);
+        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 15));
+        area.setForeground(TEXT_LIGHT);
+        area.setBackground(PANEL_CARD_BG);
+        area.setEditable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(false);
+        area.setBorder(INFO_BORDER);
+        area.setAlignmentX(Component.CENTER_ALIGNMENT);
+        area.setMaximumSize(new Dimension(Integer.MAX_VALUE, 110));
+        return area;
     }
 
     private void applyClockStyle(JLabel label, boolean isWhite, boolean isActive) {
@@ -111,6 +173,36 @@ public class ChessFrame extends JFrame {
             label.setForeground(isActive ? BLACK_ACTIVE_FG : BLACK_INACTIVE_FG);
         }
         label.setBorder(isActive ? ACTIVE_BORDER : INACTIVE_BORDER);
+    }
+
+    public void setFenText(String fen) {
+        fenTextArea.setText("FEN: " + fen);
+    }
+
+    public void setEvaluations(double whiteEval, double blackEval) {
+        this.lastWhiteEval = whiteEval;
+        this.lastBlackEval = blackEval;
+        refreshEvalLabels();
+    }
+
+    public void setLastWhiteEval(double whiteEval) { this.lastWhiteEval = whiteEval; refreshEvalLabels();}
+    public void setLastBlackEval(double blackEval) { this.lastBlackEval = blackEval; refreshEvalLabels();}
+
+    private void refreshEvalLabels() {
+        String whiteText = formatEval(lastWhiteEval);
+        String blackText = formatEval(lastBlackEval);
+
+        if (flipped) {
+            topEvalLabel.setText(whiteText);
+            bottomEvalLabel.setText(blackText);
+        } else {
+            topEvalLabel.setText(blackText);
+            bottomEvalLabel.setText(whiteText);
+        }
+    }
+
+    private static String formatEval(double eval) {
+        return String.format(Locale.US, "%+.1f", eval);
     }
 
     public void updateClocks() {

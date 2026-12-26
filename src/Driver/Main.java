@@ -18,7 +18,7 @@ public class Main {
         controller.setBotEngine(botEngine);
 
         BoardState boardState = new BoardState(controller);
-        boardState.setTimeControl(180, 0,180, 0);
+        boardState.setTimeControl(600, 0,600, 0);
 
         controller.setBoardState(boardState);
 

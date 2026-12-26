@@ -17,7 +17,7 @@ public class BoardState {
     private PieceType[] board = new PieceType[64];
     private List<Move> legalMoves = new ArrayList<>();
     private boolean[] hasMoved = new boolean[64];
-    private int enPassantIdx = -1;
+    private int enPassantIdx = -1; // behind the just-moved pawn
     private boolean isWhiteTurn = true;
     private int whiteKingIdx = -1, blackKingIdx = -1;
 
@@ -43,16 +43,45 @@ public class BoardState {
 
     private final Timer clockTimer = new Timer(100, e -> tickClock());
 
-    private record SimSnapshot(
+    /*private record SimSnapshot(
             PieceType[] board,
             boolean[] hasMoved,
             int enPassantIdx,
-            boolean isWhiteTurn,
             int halfmoveClock,
-            long currentPositionKey
-    ) {}
+            long currentPositionKey,
+            int whiteKingIdx,
+            int blackKingIdx
+    ) {}*/
 
-    private final Deque<SimSnapshot> simStack = new ArrayDeque<>();
+    //private final Deque<SimSnapshot> simStack = new ArrayDeque<>();
+
+    private static final class UndoEntry {
+        Move move;
+        PieceType movingPiece;
+        PieceType capturedPiece;
+        int capturedPieceIdx;
+        boolean movingPieceMoved;
+        boolean capturedPieceMoved;
+        PieceType movingRook;
+        int rookIdxFrom;
+        int rookIdxTo;
+        int enPassantIdx;
+        int halfmoveClock;
+        long positionKey;
+        int whiteKingIdx;
+        int blackKingIdx;
+    }
+
+    private final UndoEntry[] simStack = createSimStack();
+    private int simStackIndex = 0; // points to the first available slot
+
+    private static UndoEntry[] createSimStack() {
+        UndoEntry[] stack = new UndoEntry[512];
+        for (int i = 0; i < stack.length; i++) {
+            stack[i] = new UndoEntry();
+        }
+        return stack;
+    }
 
     public BoardState() {}
 
@@ -104,15 +133,19 @@ public class BoardState {
         this.isWhiteTurn = isWhiteTurn;
         this.halfmoveClock = halfmoveClock;
         this.outcome = null;
-        this.simStack.clear();
+        this.simStackIndex = 0;
         this.moveHistory.clear();
 
         plyIndex = 0;
         this.currentPositionKey = getPositionKeyZobrist();
         recordCurrentPosition();
 
-        whiteKingIdx = findKingIdx(true);
-        blackKingIdx = findKingIdx(false);
+        whiteKingIdx = -1;
+        blackKingIdx = -1;
+        for (int i = 0; i < 64; ++i) {
+            if (board[i] == PieceType.WHITE_KING) whiteKingIdx = i;
+            else if (board[i] == PieceType.BLACK_KING) blackKingIdx = i;
+        }
 
         this.legalMoves = generateLegalMoves();
         this.outcome = GameRules.evaluateOutcome(this, legalMoves);
@@ -136,13 +169,19 @@ public class BoardState {
         playMove(move, false);
     }
 
-    public void playMove(Move move, boolean simulation) {
-        // Todo: update king idx positions
+    private void playMove(Move move, boolean simulation) {
         if (!simulation) {
             applyMoveClock();
         }
 
         PieceType movingPiece = board[move.from()];
+        if (movingPiece == PieceType.WHITE_KING){
+            whiteKingIdx = move.to();
+        }
+        else if (movingPiece == PieceType.BLACK_KING){
+            blackKingIdx = move.to();
+        }
+
         boolean isPawnMove = (movingPiece == PieceType.WHITE_PAWN || movingPiece == PieceType.BLACK_PAWN);
         boolean isCapture = (board[move.to()] != null || move.moveType() == MoveType.EN_PASSANT_CAPTURE);
 
@@ -230,6 +269,77 @@ public class BoardState {
         postMoveUpdate(simulation);
     }
 
+    public void simulateMove(Move move) {
+        PieceType movingPiece = board[move.from()];
+
+        int capturedPieceIdx = move.to();
+        if (move.moveType() == MoveType.EN_PASSANT_CAPTURE) {
+            capturedPieceIdx = this.enPassantIdx + (movingPiece.isWhite() ? 8 : -8);
+        }
+
+        UndoEntry snap = simStack[simStackIndex++];
+        snap.move = move;
+        snap.movingPiece = movingPiece;
+        snap.capturedPieceIdx = capturedPieceIdx;
+        snap.capturedPiece = board[capturedPieceIdx];
+        snap.movingPieceMoved = hasMoved[move.from()];
+        snap.capturedPieceMoved = hasMoved[capturedPieceIdx];
+
+        if (move.moveType() == MoveType.CASTLE_SHORT) {
+            snap.rookIdxFrom = move.to() + 1;
+            snap.rookIdxTo = snap.rookIdxFrom - 2;
+            snap.movingRook = board[snap.rookIdxFrom];
+        } else if (move.moveType() == MoveType.CASTLE_LONG) {
+            snap.rookIdxFrom = move.to() - 2;
+            snap.rookIdxTo = snap.rookIdxFrom + 3;
+            snap.movingRook = board[snap.rookIdxFrom];
+        } else {
+            snap.rookIdxFrom = -1;
+            snap.rookIdxTo = -1;
+            snap.movingRook = null;
+        }
+
+        snap.enPassantIdx = this.enPassantIdx;
+        snap.halfmoveClock = this.halfmoveClock;
+        snap.positionKey = this.currentPositionKey;
+        snap.whiteKingIdx = this.whiteKingIdx;
+        snap.blackKingIdx = this.blackKingIdx;
+
+        playMove(move, true);
+    }
+
+    public void unsimulateMove() {
+        if (simStackIndex == 0) return;
+
+        unrecordCurrentPosition();
+        UndoEntry snap = simStack[--simStackIndex];
+        Move move = snap.move;
+
+        board[move.to()] = null;
+        board[move.from()] = snap.movingPiece;
+        hasMoved[move.from()] = snap.movingPieceMoved;
+        hasMoved[move.to()] = (move.moveType() == MoveType.EN_PASSANT_CAPTURE) ? false : snap.capturedPieceMoved;
+
+        if (snap.capturedPiece != null && snap.capturedPieceIdx != -1) {
+            board[snap.capturedPieceIdx] = snap.capturedPiece;
+            hasMoved[snap.capturedPieceIdx] = snap.capturedPieceMoved;
+        }
+
+        if (snap.rookIdxFrom != snap.rookIdxTo) {
+            board[snap.rookIdxTo] = null;
+            board[snap.rookIdxFrom] = snap.movingRook;
+            hasMoved[snap.rookIdxTo] = false;
+            hasMoved[snap.rookIdxFrom] = false;
+        }
+
+        this.enPassantIdx = snap.enPassantIdx;
+        this.halfmoveClock = snap.halfmoveClock;
+        this.currentPositionKey = snap.positionKey;
+        this.whiteKingIdx = snap.whiteKingIdx;
+        this.blackKingIdx = snap.blackKingIdx;
+        this.isWhiteTurn = !this.isWhiteTurn;
+    }
+
     private long xorCastlingRights(long key) {
         if (board[idx(7, 4)] == PieceType.WHITE_KING && board[idx(7, 7)] == PieceType.WHITE_ROOK
                 && !hasMoved[idx(7, 4)] && !hasMoved[idx(7, 7)]) {
@@ -310,6 +420,7 @@ public class BoardState {
         copy.halfmoveClock = this.halfmoveClock;
         copy.keyHistory = this.keyHistory.clone();
         copy.plyIndex = this.plyIndex;
+        copy.simStackIndex = 0;
         copy.moveHistory = new ArrayList<>(this.moveHistory);
         copy.currentPositionKey = this.currentPositionKey;
         copy.whiteKingIdx = this.whiteKingIdx;
@@ -362,31 +473,6 @@ public class BoardState {
         }
     }
 
-    public void simulateMove(Move move) {
-        simStack.push(new SimSnapshot(
-                this.board.clone(),
-                this.hasMoved.clone(),
-                this.enPassantIdx,
-                this.isWhiteTurn,
-                this.halfmoveClock,
-                this.currentPositionKey
-        ));
-        playMove(move, true);
-    }
-
-    public void unsimulateMove() {
-        if (simStack.isEmpty()) return;
-
-        unrecordCurrentPosition();
-        SimSnapshot snap = simStack.pop();
-        System.arraycopy(snap.board(), 0, this.board, 0, 64);
-        System.arraycopy(snap.hasMoved(), 0, this.hasMoved, 0, 64);
-        this.enPassantIdx = snap.enPassantIdx();
-        this.isWhiteTurn = snap.isWhiteTurn();
-        this.halfmoveClock = snap.halfmoveClock();
-        this.currentPositionKey = snap.currentPositionKey();
-    }
-
     private boolean isBotTurn() {
         return botEngine != null && botEngine.isBotTurn(isWhiteTurn);
     }
@@ -437,27 +523,7 @@ public class BoardState {
         return Zobrist.getPositionKey(this);
     }
 
-    private int findKingIdx(boolean currentPlayer) {
-        PieceType targetKing = isWhiteTurn ? PieceType.WHITE_KING : PieceType.BLACK_KING;
-        if (!currentPlayer)
-            targetKing = isWhiteTurn ? PieceType.BLACK_KING : PieceType.WHITE_KING;
-
-        int kingIdx = -1;
-        for (int i = 0; i < 64; ++i) {
-            if (board[i] == targetKing) {
-                kingIdx = i;
-                break;
-            }
-        }
-
-        if (kingIdx == -1) {
-            throw new RuntimeException("Could not find king on the board");
-        }
-
-        return kingIdx;
-    }
-
-    // --- Clock & Time Control ---
+    // --- clock and time control
 
     public void setTimeControl(int whiteSecs, int whiteIncSecs, int blackSecs, int blackIncSecs) {
         this.initialWhiteNanos = whiteSecs * 1_000_000_000L;

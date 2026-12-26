@@ -1,0 +1,2 @@
+java -XX:StartFlightRecording=duration=30s,filename=arena.jfr -cp out\production\ChessBot Driver.ArenaTests
+jfr view hot-methods arena.jfr

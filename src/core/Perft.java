@@ -56,13 +56,20 @@ public class Perft {
         return "" + (char) ('a' + col) + (8 - row);
     }
 
+    private static void runPerftSuite(BoardState bs, String label, String fen, int maxDepth) {
+        for (int d = 1; d <= maxDepth; d++) {
+            bs.loadFromFen(fen);
+            long t0 = System.nanoTime();
+            long nodes = perft(bs, d);
+            double elapsedMs = (System.nanoTime() - t0) / 1_000_000.0;
+            System.out.printf("%s d%d = %d (%.1f ms)%n", label, d, nodes, elapsedMs);
+        }
+    }
+
     public static void main(String[] args) {
         BoardState bs = new BoardState();
 
-        bs.loadFromFen(FenParser.FEN_BEGIN);
-        System.out.println("Start d1=" + perft(bs, 1) + " d2=" + perft(bs, 2) + " d3=" + perft(bs, 3));
-
-        bs.loadFromFen(FEN_KIWIPETE);
-        System.out.println("Kiwipete d1=" + perft(bs, 1) + " d2=" + perft(bs, 2) + " d3=" + perft(bs, 3));
+        runPerftSuite(bs, "Start", FenParser.FEN_BEGIN, 5);
+        runPerftSuite(bs, "Kiwipete", FEN_KIWIPETE, 4);
     }
 }

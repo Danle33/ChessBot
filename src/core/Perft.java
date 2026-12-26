@@ -56,20 +56,40 @@ public class Perft {
         return "" + (char) ('a' + col) + (8 - row);
     }
 
-    private static void runPerftSuite(BoardState bs, String label, String fen, int maxDepth) {
-        for (int d = 1; d <= maxDepth; d++) {
+    private static void runPerftSuite(BoardState bs, String label, String fen, long... expectedNodes) {
+        boolean allPassed = true;
+
+        for (int i = 0; i < expectedNodes.length; i++) {
+            int d = i + 1;
+            long expected = expectedNodes[i];
+
             bs.loadFromFen(fen);
             long t0 = System.nanoTime();
             long nodes = perft(bs, d);
             double elapsedMs = (System.nanoTime() - t0) / 1_000_000.0;
-            System.out.printf("%s d%d = %d (%.1f ms)%n", label, d, nodes, elapsedMs);
+
+            boolean ok = (nodes == expected);
+            if (!ok) {
+                allPassed = false;
+            }
+
+            if (ok) {
+                System.out.printf("%s d%d = %d (%.1f ms) [OK]%n", label, d, nodes, elapsedMs);
+            } else {
+                System.out.printf("%s d%d = %d (expected %d) (%.1f ms) [FAIL]%n", label, d, nodes, expected, elapsedMs);
+            }
         }
+
+        System.out.printf("=> %s: %s%n%n", label, allPassed ? "PASSED" : "FAILED");
     }
 
     public static void main(String[] args) {
         BoardState bs = new BoardState();
 
-        runPerftSuite(bs, "Start", FenParser.FEN_BEGIN, 5);
-        runPerftSuite(bs, "Kiwipete", FEN_KIWIPETE, 4);
+        runPerftSuite(bs, "Start", FenParser.FEN_BEGIN,
+                20L, 400L, 8_902L, 197_281L, 4_865_609L);
+
+        runPerftSuite(bs, "Kiwipete", FEN_KIWIPETE,
+                48L, 2_039L, 97_862L, 4_085_603L);
     }
 }

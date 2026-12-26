@@ -92,7 +92,7 @@ public class BoardState {
 
     public void reset() {
         if (botThinking){
-            System.out.println("Bot is still thinking, restart the app to reset");
+            System.out.println("Bot is still thinking,\nrestart the app to reset");
             return;
         }
         clockTimer.stop();

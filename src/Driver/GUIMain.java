@@ -1,24 +1,20 @@
 package Driver;
 
-import Driver.Controller;
-import core.Arena;
 import core.BoardState;
 import core.BotEngine;
-import core.Perft;
-import core.bots.BotV6;
 import swingGUI.AssetStore;
 import swingGUI.ChessFrame;
 
 import javax.swing.*;
 
-public class Main {
+public class GUIMain {
     static void main() {
         Controller controller = new Controller();
         BotEngine botEngine = new BotEngine(controller);
         controller.setBotEngine(botEngine);
 
         BoardState boardState = new BoardState(controller);
-        boardState.setTimeControl(600, 0,600, 0);
+        boardState.setTimeControl(30*60, 0,30*60, 0);
 
         controller.setBoardState(boardState);
 

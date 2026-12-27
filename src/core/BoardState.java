@@ -14,22 +14,57 @@ public class BoardState {
     private Controller controller;
     private BotEngine botEngine;
 
+    public static final int WHITE_PAWNS_BB_IDX = 0;
+    public static final int WHITE_ROOKS_BB_IDX = 1;
+    public static final int WHITE_KNIGHTS_BB_IDX = 2;
+    public static final int WHITE_BISHOPS_BB_IDX = 3;
+    public static final int WHITE_QUEENS_BB_IDX = 4;
+    public static final int WHITE_KINGS_BB_IDX = 5;
+    public static final int BLACK_PAWNS_BB_IDX = 6;
+    public static final int BLACK_ROOKS_BB_IDX = 7;
+    public static final int BLACK_KNIGHTS_BB_IDX = 8;
+    public static final int BLACK_BISHOPS_BB_IDX = 9;
+    public static final int BLACK_QUEENS_BB_IDX = 10;
+    public static final int BLACK_KINGS_BB_IDX = 11;
+
+    private long[] piecesBB = new long[12];
+
+    public static final int ALL_WHITE_OCC_BB_IDX = 0;
+    public static final int ALL_BLACK_OCC_BB_IDX = 1;
+    public static final int COMBINED_OCC_BB_IDX = 2;
+
+    public static final int COLOR_WHITE_BB = 0;
+    public static final int COLOR_BLACK_BB = 1;
+
+    private long[] occBB = new long[3];
+
     private PieceType[] board = new PieceType[64];
+
+    private int whiteKingIdx = -1;
+    private int blackKingIdx = -1;
+
+    private static final int K_CASTLING_RIGHT_BB = 1;
+    private static final int Q_CASTLING_RIGHT_BB = 2;
+    private static final int k_CASTLING_RIGHT_BB = 4;
+    private static final int q_CASTLING_RIGHT_BB = 8;
+
+    private int castlingRights = 15;
+
+    private int enPassantIdx = -1; // // behind the just-moved pawn
+    private int halfmoveClock = 0;
+    private long currentPositionKey;
+
     private List<Move> legalMoves = new ArrayList<>();
     private boolean[] hasMoved = new boolean[64];
-    private int enPassantIdx = -1; // behind the just-moved pawn
     private boolean isWhiteTurn = true;
-    private int whiteKingIdx = -1, blackKingIdx = -1;
 
     private Outcome outcome = null;
 
     private boolean botThinking = false;
 
-    private int halfmoveClock = 0;
     private long[] keyHistory = new long[512];
     private int plyIndex = 0;
     private List<Move> moveHistory = new ArrayList<>();
-    private long currentPositionKey;
 
     private long initialWhiteNanos = 3L * 60 * 1_000_000_000L;
     private long initialBlackNanos = 2L * 60 * 1_000_000_000L;
@@ -70,6 +105,7 @@ public class BoardState {
         long positionKey;
         int whiteKingIdx;
         int blackKingIdx;
+        int castlingRights;
     }
 
     private final UndoEntry[] simStack = createSimStack();
@@ -129,6 +165,7 @@ public class BoardState {
     void applyParsedState(PieceType[] board, boolean[] hasMoved, int enPassantIdx, boolean isWhiteTurn, int halfmoveClock) {
         this.board = board;
         this.hasMoved = hasMoved;
+        initBitboards();
         this.enPassantIdx = enPassantIdx;
         this.isWhiteTurn = isWhiteTurn;
         this.halfmoveClock = halfmoveClock;
@@ -149,6 +186,78 @@ public class BoardState {
 
         this.legalMoves = generateLegalMoves();
         this.outcome = GameRules.evaluateOutcome(this, legalMoves);
+    }
+
+    private void initBitboards() {
+        Arrays.fill(piecesBB, 0L);
+        Arrays.fill(occBB, 0L);
+
+        for (int i = 0; i < 64; ++i) {
+            PieceType piece = board[i];
+            if (piece == null) continue;
+
+            long bit = 1L << i;
+            piecesBB[piece.ordinal()] |= bit;
+            int color = piece.isWhite() ? ALL_WHITE_OCC_BB_IDX : ALL_BLACK_OCC_BB_IDX;
+            occBB[color] |= bit;
+            occBB[COMBINED_OCC_BB_IDX] |= bit;
+        }
+
+        castlingRights = 0;
+        if (board[idx(7, 4)] == PieceType.WHITE_KING && board[idx(7, 7)] == PieceType.WHITE_ROOK
+                && !hasMoved[idx(7, 4)] && !hasMoved[idx(7, 7)]) {
+            castlingRights |= K_CASTLING_RIGHT_BB;
+        }
+        if (board[idx(7, 4)] == PieceType.WHITE_KING && board[idx(7, 0)] == PieceType.WHITE_ROOK
+                && !hasMoved[idx(7, 4)] && !hasMoved[idx(7, 0)]) {
+            castlingRights |= Q_CASTLING_RIGHT_BB;
+        }
+        if (board[idx(0, 4)] == PieceType.BLACK_KING && board[idx(0, 7)] == PieceType.BLACK_ROOK
+                && !hasMoved[idx(0, 4)] && !hasMoved[idx(0, 7)]) {
+            castlingRights |= k_CASTLING_RIGHT_BB;
+        }
+        if (board[idx(0, 4)] == PieceType.BLACK_KING && board[idx(0, 0)] == PieceType.BLACK_ROOK
+                && !hasMoved[idx(0, 4)] && !hasMoved[idx(0, 0)]) {
+            castlingRights |= q_CASTLING_RIGHT_BB;
+        }
+    }
+
+    public void assertBitboardsSync() {
+        long[] expectedPieces = new long[12];
+        long[] expectedOcc = new long[3];
+
+        for (int i = 0; i < 64; i++) {
+            PieceType p = board[i];
+            if (p == null) continue;
+
+            long bit = 1L << i;
+            expectedPieces[p.ordinal()] |= bit;
+            int color = p.isWhite() ? ALL_WHITE_OCC_BB_IDX : ALL_BLACK_OCC_BB_IDX;
+            expectedOcc[color] |= bit;
+            expectedOcc[COMBINED_OCC_BB_IDX] |= bit;
+        }
+
+        for (int i = 0; i < 12; i++) {
+            if (piecesBB[i] != expectedPieces[i]) {
+                throw new IllegalStateException(
+                        "Desync u piecesBB[" + i + "] (" + PieceType.values()[i] + ")\n" +
+                                "Actual:   " + Long.toHexString(piecesBB[i]) + "\n" +
+                                "Expected: " + Long.toHexString(expectedPieces[i]) + "\n" +
+                                "FEN: " + getFen()
+                );
+            }
+        }
+
+        for (int i = 0; i < 3; i++) {
+            if (occBB[i] != expectedOcc[i]) {
+                throw new IllegalStateException(
+                        "Desync u occBB[" + i + "]\n" +
+                                "Actual:   " + Long.toHexString(occBB[i]) + "\n" +
+                                "Expected: " + Long.toHexString(expectedOcc[i]) + "\n" +
+                                "FEN: " + getFen()
+                );
+            }
+        }
     }
 
     public List<Move> generateLegalMoves() {
@@ -210,7 +319,11 @@ public class BoardState {
         // En passant capture
         if (move.moveType() == MoveType.EN_PASSANT_CAPTURE) {
             int opponentPawnIdx = enPassantIdx + (board[move.from()].isWhite() ? 8 : -8);
-            board[opponentPawnIdx] = null;
+
+            removePiece(
+                    board[move.from()].isWhite() ? PieceType.BLACK_PAWN : PieceType.WHITE_PAWN,
+                    opponentPawnIdx
+            );
 
             currentPositionKey ^= Zobrist.getPieceKey((isWhiteTurn ? PieceType.BLACK_PAWN : PieceType.WHITE_PAWN), opponentPawnIdx);
         }
@@ -227,6 +340,9 @@ public class BoardState {
 
         // Promotion
         if (move.moveType() == MoveType.PROMOTION || move.moveType() == MoveType.CAPTURE_AND_PROMOTION) {
+            removePiece(movingPiece, move.to());
+            putPiece(move.pieceTypePromotion(), move.to());
+
             board[move.to()] = move.pieceTypePromotion();
             currentPositionKey ^= Zobrist.getPieceKey(movingPiece, move.to());
             currentPositionKey ^= Zobrist.getPieceKey(move.pieceTypePromotion(), move.to());
@@ -264,6 +380,7 @@ public class BoardState {
 
         if (!simulation) {
             moveHistory.add(move);
+            System.out.println(piecesBB[WHITE_PAWNS_BB_IDX]);
         }
 
         postMoveUpdate(simulation);
@@ -304,6 +421,7 @@ public class BoardState {
         snap.positionKey = this.currentPositionKey;
         snap.whiteKingIdx = this.whiteKingIdx;
         snap.blackKingIdx = this.blackKingIdx;
+        snap.castlingRights = this.castlingRights;
 
         playMove(move, true);
     }
@@ -315,23 +433,25 @@ public class BoardState {
         UndoEntry snap = simStack[--simStackIndex];
         Move move = snap.move;
 
-        board[move.to()] = null;
-        board[move.from()] = snap.movingPiece;
+        removePiece(board[move.to()], move.to());
+        putPiece(snap.movingPiece, move.from());
+
         hasMoved[move.from()] = snap.movingPieceMoved;
         hasMoved[move.to()] = (move.moveType() == MoveType.EN_PASSANT_CAPTURE) ? false : snap.capturedPieceMoved;
 
         if (snap.capturedPiece != null && snap.capturedPieceIdx != -1) {
-            board[snap.capturedPieceIdx] = snap.capturedPiece;
+            putPiece(snap.capturedPiece, snap.capturedPieceIdx);
             hasMoved[snap.capturedPieceIdx] = snap.capturedPieceMoved;
         }
 
         if (snap.rookIdxFrom != snap.rookIdxTo) {
-            board[snap.rookIdxTo] = null;
-            board[snap.rookIdxFrom] = snap.movingRook;
+            removePiece(snap.movingRook, snap.rookIdxTo);
+            putPiece(snap.movingRook, snap.rookIdxFrom);
             hasMoved[snap.rookIdxTo] = false;
             hasMoved[snap.rookIdxFrom] = false;
         }
 
+        this.castlingRights = snap.castlingRights;
         this.enPassantIdx = snap.enPassantIdx;
         this.halfmoveClock = snap.halfmoveClock;
         this.currentPositionKey = snap.positionKey;
@@ -361,8 +481,36 @@ public class BoardState {
     }
 
     private void movePiece(int from, int to) {
-        board[to] = board[from];
-        board[from] = null;
+        PieceType moving = board[from];
+        if (board[to] != null) {
+            removePiece(board[to], to);
+        }
+        removePiece(moving, from);
+        putPiece(moving, to);
+    }
+
+    private void putPiece(PieceType piece, int sq) {
+        if (piece == null) return;
+
+        int color = piece.getColor().ordinal();
+
+        long bit = 1L << sq;
+        piecesBB[piece.ordinal()] |= bit;
+        occBB[color] |= bit;
+        occBB[COMBINED_OCC_BB_IDX] |= bit;
+        board[sq] = piece;
+    }
+
+    private void removePiece(PieceType piece, int sq) {
+        if (piece == null) return;
+
+        int color = piece.getColor().ordinal();
+
+        long bit = 1L << sq;
+        piecesBB[piece.ordinal()] ^= bit;
+        occBB[color] ^= bit;
+        occBB[COMBINED_OCC_BB_IDX] ^= bit;
+        board[sq] = null;
     }
 
     private void postMoveUpdate(boolean simulation) {
@@ -413,6 +561,11 @@ public class BoardState {
         BoardState copy = new BoardState();
         copy.board = this.board.clone();
         copy.hasMoved = this.hasMoved.clone();
+
+        copy.piecesBB = this.piecesBB.clone();
+        copy.occBB = this.occBB.clone();
+        copy.castlingRights = this.castlingRights;
+
         copy.enPassantIdx = this.enPassantIdx;
         copy.isWhiteTurn = this.isWhiteTurn;
         copy.outcome = this.outcome;

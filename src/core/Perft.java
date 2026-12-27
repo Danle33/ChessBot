@@ -25,8 +25,10 @@ public class Perft {
         long nodes = 0;
         for (Move move : moves) {
             boardState.simulateMove(move);
+            boardState.assertBitboardsSync();
             nodes += perft(boardState, depth - 1);
             boardState.unsimulateMove();
+            boardState.assertBitboardsSync();
         }
         return nodes;
     }

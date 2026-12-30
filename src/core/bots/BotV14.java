@@ -239,7 +239,7 @@ public class BotV14 implements DepthReportingBot {
             boardState.simulateMove(move);
 
             int kingIdx = boardState.isWhiteTurn() ? boardState.getBlackKingIdx() : boardState.getWhiteKingIdx();
-            if (GameRules.isSquareAttacked(board, kingIdx, boardState.isWhiteTurn())) {
+            if (GameRules.isSquareAttacked(boardState, kingIdx, boardState.isWhiteTurn())) {
                 boardState.unsimulateMove();
                 continue;
             }

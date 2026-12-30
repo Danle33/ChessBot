@@ -1,19 +1,15 @@
 package swingGUI;
 
-import Driver.Controller;
+import driver.Controller;
 import core.BoardState;
 import core.Move;
-import core.MoveType;
 import core.PieceType;
-import core.Utils;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
-import java.util.Arrays;
 
 import static core.Utils.*;
 

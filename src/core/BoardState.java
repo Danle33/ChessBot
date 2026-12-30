@@ -1,6 +1,6 @@
 package core;
 
-import Driver.Controller;
+import driver.Controller;
 import core.GameRules.Outcome;
 
 import javax.swing.*;
@@ -27,7 +27,7 @@ public class BoardState {
     public static final int BLACK_QUEENS_BB_IDX = 10;
     public static final int BLACK_KINGS_BB_IDX = 11;
 
-    private long[] piecesBB = new long[12];
+    public long[] piecesBB = new long[12];
 
     public static final int ALL_WHITE_OCC_BB_IDX = 0;
     public static final int ALL_BLACK_OCC_BB_IDX = 1;
@@ -36,7 +36,7 @@ public class BoardState {
     public static final int COLOR_WHITE_BB = 0;
     public static final int COLOR_BLACK_BB = 1;
 
-    private long[] occBB = new long[3];
+    public long[] occBB = new long[3];
 
     private PieceType[] board = new PieceType[64];
 
@@ -64,7 +64,7 @@ public class BoardState {
 
     private long[] keyHistory = new long[512];
     private int plyIndex = 0;
-    private List<Move> moveHistory = new ArrayList<>();
+    private List<Move> moveHistory = new ArrayList<>(256);
 
     private long initialWhiteNanos = 3L * 60 * 1_000_000_000L;
     private long initialBlackNanos = 2L * 60 * 1_000_000_000L;
@@ -380,7 +380,6 @@ public class BoardState {
 
         if (!simulation) {
             moveHistory.add(move);
-            System.out.println(piecesBB[WHITE_PAWNS_BB_IDX]);
         }
 
         postMoveUpdate(simulation);

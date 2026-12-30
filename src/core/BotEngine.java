@@ -1,6 +1,6 @@
 package core;
 
-import Driver.Controller;
+import driver.Controller;
 import core.bots.*;
 
 public class BotEngine {

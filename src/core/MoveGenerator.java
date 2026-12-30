@@ -12,11 +12,15 @@ public class MoveGenerator {
 
     private static final int[] KNIGHT_OFFSETS = {-10, -17, -15, -6, 10, 17, 15, 6};
     private static final int[] BISHOP_OFFSETS = {-9, -7, 9, 7};
-    private static final int[] ROOK_OFFSETS   = {-8, 1, 8, -1};
-    private static final int[] QUEEN_OFFSETS  = {-8, -7, 1, 9, 8, 7, -1, -9};
-    private static final int[] KING_OFFSETS   = {-8, -7, 1, 9, 8, 7, -1, -9};
+    private static final int[] ROOK_OFFSETS = {-8, 1, 8, -1};
+    private static final int[] QUEEN_OFFSETS = {-8, -7, 1, 9, 8, 7, -1, -9};
+    private static final int[] KING_OFFSETS = {-8, -7, 1, 9, 8, 7, -1, -9};
 
     private MoveGenerator() {}
+
+    public static void generateLegalMoves(BoardState boardState, Mode mode, List<Move> out) {
+        out.clear();
+    }
 
     public static List<Move> generateLegalMoves(BoardState boardState, Mode mode) {
         List<Move> legalMoves = new ArrayList<>(128);
@@ -24,7 +28,10 @@ public class MoveGenerator {
         PieceType[] board = boardState.getBoardNoCopy();
         boolean isWhiteTurn = boardState.isWhiteTurn();
 
-        for (int i = 0; i < 64; ++i) {
+        long myPieces = boardState.occBB[isWhiteTurn ? BoardState.ALL_WHITE_OCC_BB_IDX : BoardState.ALL_BLACK_OCC_BB_IDX];
+        while (myPieces != 0L) {
+            int i = Long.numberOfTrailingZeros(myPieces);
+            myPieces &= (myPieces - 1); // delete least significant bit
             PieceType piece = board[i];
 
             if (piece == null || (isWhiteTurn ? piece.isBlack() : piece.isWhite())) {
@@ -93,7 +100,7 @@ public class MoveGenerator {
         for (Move pseudoMove : pseudoLegalMoves) {
             boardState.simulateMove(pseudoMove);
             int kingIdx = boardState.isWhiteTurn() ? boardState.getBlackKingIdx() : boardState.getWhiteKingIdx(); // note that simulate move switched sides
-            if (!GameRules.isSquareAttacked(boardState.getBoardNoCopy(), kingIdx, boardState.isWhiteTurn())) {
+            if (!GameRules.isSquareAttacked(boardState, kingIdx, boardState.isWhiteTurn())) {
                 legalMoves.add(pseudoMove);
             }
             boardState.unsimulateMove();
@@ -334,12 +341,11 @@ public class MoveGenerator {
     }
 
     private static boolean castlingThroughCheck(BoardState boardState, int from, boolean castleShort) {
-        PieceType[] board = boardState.getBoardNoCopy();
         boolean byWhite = !boardState.isWhiteTurn();
         int step = castleShort ? 1 : -1;
 
-        return GameRules.isSquareAttacked(board, from, byWhite)
-                || GameRules.isSquareAttacked(board, from + step, byWhite)
-                || GameRules.isSquareAttacked(board, from + 2 * step, byWhite);
+        return GameRules.isSquareAttacked(boardState, from, byWhite)
+                || GameRules.isSquareAttacked(boardState, from + step, byWhite)
+                || GameRules.isSquareAttacked(boardState, from + 2 * step, byWhite);
     }
 }

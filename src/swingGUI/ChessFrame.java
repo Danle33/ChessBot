@@ -1,6 +1,6 @@
 package swingGUI;
 
-import Driver.Controller;
+import driver.Controller;
 import core.BoardState;
 
 import javax.swing.*;

@@ -18,12 +18,14 @@ public class MoveGenerator {
 
     private MoveGenerator() {}
 
-    public static void generateLegalMoves(BoardState boardState, Mode mode, List<Move> out) {
-        out.clear();
+    public static List<Move> generateLegalMoves(BoardState boardState, Mode mode) {
+        List<Move> out = new ArrayList<>(128);
+        generateLegalMoves(boardState, mode, out);
+        return out;
     }
 
-    public static List<Move> generateLegalMoves(BoardState boardState, Mode mode) {
-        List<Move> legalMoves = new ArrayList<>(128);
+    public static void generateLegalMoves(BoardState boardState, Mode mode, List<Move> legalMoves) {
+        legalMoves.clear();
 
         PieceType[] board = boardState.getBoardNoCopy();
         boolean isWhiteTurn = boardState.isWhiteTurn();
@@ -33,10 +35,6 @@ public class MoveGenerator {
             int i = Long.numberOfTrailingZeros(myPieces);
             myPieces &= (myPieces - 1); // delete least significant bit
             PieceType piece = board[i];
-
-            if (piece == null || (isWhiteTurn ? piece.isBlack() : piece.isWhite())) {
-                continue;
-            }
 
             if (piece == PieceType.WHITE_PAWN || piece == PieceType.BLACK_PAWN) {
                 generatePseudoLegalMovesPawn(legalMoves, boardState, board, piece, i, mode);
@@ -89,24 +87,36 @@ public class MoveGenerator {
         }
 
         if (mode != Mode.PSEUDO_LEGAL_ONLY) {
-            legalMoves = removeMovesWhoLeaveKingInCheck(boardState, legalMoves);
+            removeMovesWhoLeaveKingInCheck(boardState, legalMoves);
         }
-        return legalMoves;
     }
 
-    private static List<Move> removeMovesWhoLeaveKingInCheck(BoardState boardState, List<Move> pseudoLegalMoves) {
-        List<Move> legalMoves = new ArrayList<>(128);
+    private static void removeMovesWhoLeaveKingInCheck(BoardState boardState, List<Move> moves) {
+        int writeIdx = 0;
+        int size = moves.size();
 
-        for (Move pseudoMove : pseudoLegalMoves) {
+        for (int readIdx = 0; readIdx < size; ++readIdx) {
+            Move pseudoMove = moves.get(readIdx);
             boardState.simulateMove(pseudoMove);
-            int kingIdx = boardState.isWhiteTurn() ? boardState.getBlackKingIdx() : boardState.getWhiteKingIdx(); // note that simulate move switched sides
-            if (!GameRules.isSquareAttacked(boardState, kingIdx, boardState.isWhiteTurn())) {
-                legalMoves.add(pseudoMove);
-            }
+
+            int kingIdx = boardState.isWhiteTurn()
+                    ? boardState.getBlackKingIdx()
+                    : boardState.getWhiteKingIdx();
+
+            boolean legal = !GameRules.isSquareAttacked(boardState, kingIdx, boardState.isWhiteTurn());
             boardState.unsimulateMove();
+
+            if (legal) {
+                if (writeIdx != readIdx) {
+                    moves.set(writeIdx, pseudoMove);
+                }
+                ++writeIdx;
+            }
         }
 
-        return legalMoves;
+        while (moves.size() > writeIdx) {
+            moves.removeLast();
+        }
     }
 
     private static void generatePseudoLegalMovesPawn(List<Move> legalMoves,

@@ -6,12 +6,12 @@ import core.bots.*;
 public class ArenaTests {
     static void main(String[] args) {
         Arena.playMatch(
-                () -> new BotV16(10),
-                () -> new BotV15(10),
-                20,
-                30,
+                () -> new BotV17(10),
+                () -> new BotV17(10),
+                5,
+                15,
                 0,
-                30,
+                15,
                 0
         );
     }

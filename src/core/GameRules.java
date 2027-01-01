@@ -98,6 +98,25 @@ public class GameRules {
         return null;
     }
 
+    // AKA 2-fold repetition
+    public static boolean isRepetition(BoardState boardState) {
+        int plyIndex = boardState.getPlyIndex();
+        int halfMoveClock = boardState.getHalfmoveClock();
+        if (halfMoveClock < 4 || plyIndex < 5) return false;
+
+        long[] keyHistory = boardState.getKeyHistory();
+        int currentIdx = plyIndex - 1;
+        long targetKey = keyHistory[currentIdx];
+        int limit = Math.max(0, currentIdx - halfMoveClock);
+
+        for (int i = currentIdx - 2; i >= limit; i -= 2) {
+            if (keyHistory[i] == targetKey) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean threeFoldRepetition(BoardState boardState) {
         int plyIndex = boardState.getPlyIndex();
         int halfMoveClock = boardState.getHalfmoveClock();

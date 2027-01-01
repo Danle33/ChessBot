@@ -50,15 +50,15 @@ public class ArenaTests {
         };
 
         Arena.playMatch(
-                () -> new BotV21(10),
-                () -> new BotV20(10),
+                () -> new BotV22(64),
+                () -> new BotV21(64),
                 100, 30, 0
         );
 
         Arena.playMatch(
-                () -> new BotV21(10),
-                () -> new BotV19(10),
-                50, 20, 0
+                () -> new BotV22(64),
+                () -> new BotV20(64),
+                30, 20, 0
         );
     }
 }

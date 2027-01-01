@@ -1,7 +1,4 @@
 trosi vreme na logicne recapturinge
 nudi queen trade rano, previse igra sigurno
-ne preferira bishop pair
-ne uzima bishopa konjem
-uzima konja bishopom
-ne zna za double pawns
-mozda ne evaluirati material ako se nije promenio
+blokira sopstveni develop
+vraca lovca na F1 tf

@@ -92,6 +92,8 @@ public final class PieceSquareTables {
             0.50, 0.40, 0.30, 0.25, 0.25, 0.30, 0.40, 0.50
     };
 
+    public static final double[] PASS_PAWN_BONUSES = {0.0, 0.80, 0.50, 0.30, 0.15, 0.10, 0.05, 0.0};
+
     public static double getValue(PieceType piece, int index) {
         if (piece == null) {
             return 0.0;
@@ -113,5 +115,14 @@ public final class PieceSquareTables {
     public static double getValueKingEndgame(boolean isWhite, int index) {
         int pstIdx = isWhite ? index : (63 - index);
         return KING_ENDGAME_PST[pstIdx];
+    }
+
+    /**
+     * row 0 is a8-h8
+     * row 7 is a1-h1
+     */
+    public static double getValuePassPawn(boolean isWhite, int row) {
+        int pstRow = isWhite ? row : (7 - row);
+        return PASS_PAWN_BONUSES[pstRow];
     }
 }

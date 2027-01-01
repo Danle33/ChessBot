@@ -677,14 +677,14 @@ public class BoardState {
 
     // --- clock and time control
 
-    public void setTimeControl(int whiteSecs, int whiteIncSecs, int blackSecs, int blackIncSecs) {
-        this.initialWhiteNanos = whiteSecs * 1_000_000_000L;
+    public void setTimeControl(int secs, int incSecs) {
+        this.initialWhiteNanos = secs * 1_000_000_000L;
         this.whiteNanos = initialWhiteNanos;
-        this.whiteIncrementNanos = whiteIncSecs * 1_000_000_000L;
+        this.whiteIncrementNanos = incSecs * 1_000_000_000L;
 
-        this.initialBlackNanos = blackSecs * 1_000_000_000L;
+        this.initialBlackNanos = initialWhiteNanos;
         this.blackNanos = initialBlackNanos;
-        this.blackIncrementNanos = blackIncSecs * 1_000_000_000L;
+        this.blackIncrementNanos = whiteIncrementNanos;
 
         this.lastTickNanos = -1L;
     }
